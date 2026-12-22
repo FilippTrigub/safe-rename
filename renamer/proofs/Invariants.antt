@@ -1,0 +1,82 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.renamer.crate.given use
+    planner-first_problem-given, planner-folder_problem-given, planner-free_candidate-given,
+    planner-has-given, planner-other_request_from-given, planner-other_request_to-given,
+    planner-position-given, planner-request_from-given, planner-request_to-given
+from Rattle.renamer.crate.proofs.Names use AbsentBefore
+from Rattle.renamer.crate.proofs.Requests use NoProblem
+from Rattle.renamer.specs use At, Name, has, sources, targets, unclaimed, valid
+from RattleGenerated.Prelude use false, length, true, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+
+abbrev pub planner-has {𝓁} : planner-has-given {𝓁, _}
+planner-has = record {
+  loop-other = λ now. has now.byte now.other-iterator ≡ has now.byte now.name.now;
+}
+
+abbrev pub planner-position {𝓁} : planner-position-given {𝓁, _}
+planner-position = record {
+  loop-i = λ now. (now.i ≤ length now.names.now) × AbsentBefore now.names.now now.i now.name.now;
+  loop-i-measure = λ now. length now.names - now.i;
+}
+
+abbrev pub planner-request_from {𝓁} : planner-request_from-given {𝓁, _}
+planner-request_from = record {
+  loop-i = λ now.
+    (now.i ≤ length now.requests.now) ×
+      AbsentBefore (sources now.requests.now) now.i now.name.now;
+  loop-i-measure = λ now. length now.requests - now.i;
+}
+
+abbrev pub planner-request_to {𝓁} : planner-request_to-given {𝓁, _}
+planner-request_to = record {
+  loop-i = λ now.
+    (now.i ≤ length now.requests.now) ×
+      AbsentBefore (targets now.requests.now) now.i now.name.now;
+  loop-i-measure = λ now. length now.requests - now.i;
+}
+
+abbrev pub planner-other_request_from {𝓁} : planner-other_request_from-given {𝓁, _}
+planner-other_request_from = record {
+  loop-i = λ now.
+    (now.i ≤ length now.requests.now) ×
+      ((j : ℕ) → j < now.i → At (sources now.requests.now) j now.name.now → j ≡ now.at);
+  loop-i-measure = λ now. length now.requests - now.i;
+}
+
+abbrev pub planner-other_request_to {𝓁} : planner-other_request_to-given {𝓁, _}
+planner-other_request_to = record {
+  loop-i = λ now.
+    (now.i ≤ length now.requests.now) ×
+      ((j : ℕ) → j < now.i → At (targets now.requests.now) j now.name.now → j ≡ now.at);
+  loop-i-measure = λ now. length now.requests - now.i;
+}
+
+-- Every name so far is valid, and is not at an earlier position too.
+abbrev pub planner-folder_problem {𝓁} : planner-folder_problem-given {𝓁, _}
+planner-folder_problem = record {
+  loop-i = λ now.
+    (now.i ≤ length now.names.now) ×
+      ((j : ℕ) (name : Name) → j < now.i → At now.names.now j name →
+        (valid name ≡ true) × AbsentBefore now.names.now j name);
+  loop-i-measure = λ now. length now.names - now.i;
+}
+
+abbrev pub planner-first_problem {𝓁} : planner-first_problem-given {𝓁, _}
+planner-first_problem = record {
+  loop-at = λ now.
+    (now.at ≤ length now.requests.now) ×
+      ((j : ℕ) → j < now.at → NoProblem now.names.now now.requests.now j);
+  loop-at-measure = λ now. length now.requests - now.at;
+}
+
+abbrev pub planner-free_candidate {𝓁} : planner-free_candidate-given {𝓁, _}
+planner-free_candidate = record {
+  loop-i = λ now.
+    (now.i ≤ length now.candidates.now) ×
+      ((j : ℕ) (candidate : Name) → j < now.i → At now.candidates.now j candidate →
+        (valid candidate ≡ false) ⊎
+          (unclaimed now.names.now now.requests.now candidate ≡ false));
+  loop-i-measure = λ now. length now.candidates - now.i;
+}

@@ -1,9 +1,13 @@
-//! The planner. UNFINISHED: nothing here is proved yet, so `./rattle --proved renamer` fails.
+//! The planner. UNFINISHED: the checks are proved, but the ordering is not, so
+//! `./rattle --proved renamer` fails. `checks/refusals.sh` checks the proved part.
 
 use crate::model::{Name, Refusal, Request, Step};
 use crate::order::{emit, walk};
 
-ghost { from Rattle.renamer.types use model-Refusal as Why, model-Step as Move };
+ghost {
+    from Rattle.renamer.types use
+        model-Refusal as Why, model-Request as Wish, model-Step as Move
+};
 
 /// Orders the renames so that no file is overwritten or lost, or says why it can't.
 /// `names` is the folder, and `candidates` are names to try as the temporary name.
@@ -61,7 +65,18 @@ pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result
 
 /// An invalid name or a name that occurs twice, if the folder list has one.
 #[total]
-fn folder_problem(names: &[Name]) -> Option<Refusal> {
+fn folder_problem(names: &[Name]) -> Option<Refusal>
+    // The problem is true, whatever the requests and the candidates are.
+    ensures justified {
+        (why : Why) (requests : List Wish) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests candidates
+    }
+    ensures all_valid {
+        result ≡ None → (i : ℕ) (name : specs.Name) → specs.At names.now i name →
+          specs.valid name ≡ true
+    }
+    ensures all_distinct { result ≡ None → specs.distinct names.now ≡ true }
+{
     let mut i = 0;
     while i < names.len() {
         if !is_valid(&names[i]) {
@@ -79,7 +94,36 @@ fn folder_problem(names: &[Name]) -> Option<Refusal> {
 
 /// The problem of the first request that has one.
 #[total]
-fn first_problem(names: &[Name], requests: &[Request]) -> Option<Refusal> {
+fn first_problem(names: &[Name], requests: &[Request]) -> Option<Refusal>
+    ensures justified {
+        (why : Why) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests.now candidates
+    }
+    // It is one of the five problems of a request `bad`, and no earlier request has any of them.
+    ensures first {
+        (why : Why) → result ≡ Some why →
+          (bad : ℕ) × (kind : ℕ) × (other : ℕ) × (holder : ℕ) ×
+            (let at = bad in specs.At
+              [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+                types.TargetTwice at other, types.TargetTaken at holder ]
+              kind why) ×
+            ((at kind other holder : ℕ) (problem : Why) → at < bad →
+              specs.At
+                [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+                  types.TargetTwice at other, types.TargetTaken at holder ]
+                kind problem →
+              specs.Justified problem names.now requests.now [] → ⊥)
+    }
+    // Without a problem, no request has any of the five.
+    ensures complete {
+        result ≡ None → (at kind other holder : ℕ) (problem : Why) →
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind problem →
+          specs.Justified problem names.now requests.now [] → ⊥
+    }
+{
     let mut at = 0;
     while at < requests.len() {
         if let Some(why) = classify(names, requests, at) {
@@ -94,6 +138,27 @@ fn first_problem(names: &[Name], requests: &[Request]) -> Option<Refusal> {
 #[total]
 fn classify(names: &[Name], requests: &[Request], at: usize) -> Option<Refusal>
     requires request_exists { at < length requests.now }
+    ensures justified {
+        (why : Why) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests.now candidates
+    }
+    // The problem is one of the five that a request can have, and it is about this request.
+    ensures this_request {
+        (why : Why) → result ≡ Some why → (kind : ℕ) × (other : ℕ) × (holder : ℕ) ×
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind why
+    }
+    // Without a problem, none of the five is true of this request.
+    ensures complete {
+        result ≡ None → (kind other holder : ℕ) (problem : Why) →
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind problem →
+          specs.Justified problem names.now requests.now [] → ⊥
+    }
 {
     let request = &requests[at];
     if !is_valid(&request.from) || !is_valid(&request.to) {
@@ -119,7 +184,24 @@ fn classify(names: &[Name], requests: &[Request], at: usize) -> Option<Refusal>
 
 /// The first candidate that is valid, not in the folder and nobody's target.
 #[total]
-fn free_candidate(names: &[Name], requests: &[Request], candidates: &[Name]) -> Option<usize> {
+fn free_candidate(names: &[Name], requests: &[Request], candidates: &[Name]) -> Option<usize>
+    ensures free {
+        (i : ℕ) → result ≡ Some i → (candidate : specs.Name) ×
+          specs.At candidates.now i candidate × (specs.valid candidate ≡ true) ×
+          (specs.unclaimed names.now requests.now candidate ≡ true)
+    }
+    // Every earlier candidate is invalid or claimed.
+    ensures first {
+        (i : ℕ) → result ≡ Some i → (j : ℕ) (candidate : specs.Name) → j < i →
+          specs.At candidates.now j candidate →
+          (specs.valid candidate ≡ false) ⊎
+            (specs.unclaimed names.now requests.now candidate ≡ false)
+    }
+    ensures none_free {
+        result ≡ None →
+          specs.Justified types.NoFreeTemporary names.now requests.now candidates.now
+    }
+{
     let mut i = 0;
     while i < candidates.len() {
         let candidate = &candidates[i];
@@ -184,7 +266,13 @@ fn mark(done: &mut [bool], path: &[usize])
 
 /// The first position of a name in a list.
 #[total]
-fn position(names: &[Name], name: &[u8]) -> Option<usize> {
+fn position(names: &[Name], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At names.now i name.now }
+    ensures first {
+        (i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → specs.At names.now j name.now → ⊥
+    }
+    ensures missing { result ≡ None → specs.contains names.now name.now ≡ false }
+{
     let mut i = 0;
     while i < names.len() {
         if same(&names[i], name) {
@@ -197,7 +285,10 @@ fn position(names: &[Name], name: &[u8]) -> Option<usize> {
 
 /// The first request that renames the file `name`.
 #[total]
-fn request_from(requests: &[Request], name: &[u8]) -> Option<usize> {
+fn request_from(requests: &[Request], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At (specs.sources requests.now) i name.now }
+    ensures missing { result ≡ None → specs.contains (specs.sources requests.now) name.now ≡ false }
+{
     let mut i = 0;
     while i < requests.len() {
         if same(&requests[i].from, name) {
@@ -210,7 +301,10 @@ fn request_from(requests: &[Request], name: &[u8]) -> Option<usize> {
 
 /// The first request whose target is `name`.
 #[total]
-fn request_to(requests: &[Request], name: &[u8]) -> Option<usize> {
+fn request_to(requests: &[Request], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At (specs.targets requests.now) i name.now }
+    ensures missing { result ≡ None → specs.contains (specs.targets requests.now) name.now ≡ false }
+{
     let mut i = 0;
     while i < requests.len() {
         if same(&requests[i].to, name) {
@@ -223,7 +317,14 @@ fn request_to(requests: &[Request], name: &[u8]) -> Option<usize> {
 
 /// The first request, other than the one at `at`, that renames the file `name`.
 #[total]
-fn other_request_from(requests: &[Request], at: usize, name: &[u8]) -> Option<usize> {
+fn other_request_from(requests: &[Request], at: usize, name: &[u8]) -> Option<usize>
+    ensures found {
+        (i : ℕ) → result ≡ Some i → (at ≢ i) × specs.At (specs.sources requests.now) i name.now
+    }
+    ensures missing {
+        result ≡ None → (i : ℕ) → specs.At (specs.sources requests.now) i name.now → i ≡ at
+    }
+{
     let mut i = 0;
     while i < requests.len() {
         if i != at && same(&requests[i].from, name) {
@@ -236,7 +337,14 @@ fn other_request_from(requests: &[Request], at: usize, name: &[u8]) -> Option<us
 
 /// The first request, other than the one at `at`, whose target is `name`.
 #[total]
-fn other_request_to(requests: &[Request], at: usize, name: &[u8]) -> Option<usize> {
+fn other_request_to(requests: &[Request], at: usize, name: &[u8]) -> Option<usize>
+    ensures found {
+        (i : ℕ) → result ≡ Some i → (at ≢ i) × specs.At (specs.targets requests.now) i name.now
+    }
+    ensures missing {
+        result ≡ None → (i : ℕ) → specs.At (specs.targets requests.now) i name.now → i ≡ at
+    }
+{
     let mut i = 0;
     while i < requests.len() {
         if i != at && same(&requests[i].to, name) {
@@ -249,7 +357,9 @@ fn other_request_to(requests: &[Request], at: usize, name: &[u8]) -> Option<usiz
 
 /// Whether a name has 1 to 255 bytes, no NUL, no `/`, and is not `.` or `..`.
 #[total]
-fn is_valid(name: &[u8]) -> bool {
+fn is_valid(name: &[u8]) -> bool
+    ensures { result ≡ specs.valid name.now }
+{
     if name.len() < 1 || name.len() > 255 || has(0, name) || has(b'/', name) {
         return false;
     }
@@ -258,7 +368,9 @@ fn is_valid(name: &[u8]) -> bool {
 
 /// Whether the byte occurs in the name.
 #[total]
-fn has(byte: u8, name: &[u8]) -> bool {
+fn has(byte: u8, name: &[u8]) -> bool
+    ensures { result ≡ specs.has byte name.now }
+{
     for &other in name {
         if other == byte {
             return true;
@@ -269,6 +381,8 @@ fn has(byte: u8, name: &[u8]) -> bool {
 
 /// Whether two names have the same bytes.
 #[total]
-fn same(one: &[u8], other: &[u8]) -> bool {
+fn same(one: &[u8], other: &[u8]) -> bool
+    ensures { result ≡ specs.same one.now other.now }
+{
     one == other
 }

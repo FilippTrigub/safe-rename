@@ -1,9 +1,21 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.renamer.crate.proofs.Names use
+    absent_after, absent_next, at_map, distinct_if, same_equal
+
 -- Small facts about the specification. checks/facts.sh checks them without the planner.
 pub mod Facts
 -- Lemmas about names and about positions in lists.
 pub mod Names
 -- What it means that a request has no problem, and what follows from that.
 pub mod Requests
+-- The answers to goals: about the checks, and about `plan` itself.
+pub mod Refusals
+pub mod Plan
+
+-- This tries every goal that has no answer of its own.
+pub ruleset default_tactic =
+    (auto, at_bound, same_equal, absent_after, absent_next, at_map, distinct_if)
