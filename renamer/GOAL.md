@@ -120,7 +120,7 @@ is refused.
       steps in between
 - [x] examples run correctly: simple rename, chain, swap, three-way cycle, a
       name mapped to itself, and each kind of refusal
-- [ ] breaking the planner on purpose makes the proof fail, for example by
+- [x] breaking the planner on purpose makes the proof fail, for example by
       skipping the temporary name or always refusing
 
 **Phase 2**
