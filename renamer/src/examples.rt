@@ -1,17 +1,27 @@
 //! Examples of what the planner answers, each with the full answer expected.
+//!
+//! This is a program of its own, and not part of the tool. Rattle builds only `main.rt`, so
+//! `checks/examples.sh` and `checks/planted_bugs.py` put this file in its place in a copy.
+
+#![targets("x86_64-linux")]
+
+mod model;
+mod order;
+mod planner;
 
 use crate::model::{Name, Refusal, Request, Step};
 use crate::planner::plan;
+use std::process::ExitCode;
 
 type Answer = Result<Vec<Step>, Refusal>;
 
-/// Runs every example, prints whether it passed, and returns whether all did.
+/// Runs every example and prints whether it passed. Fails if one did not.
 #[unconfined]
-pub fn all_pass() -> bool {
+fn main() -> ExitCode {
     let plans = plans_pass();
     let refusals = refusals_pass();
     let names = invalid_names_pass();
-    plans && refusals && names
+    if plans && refusals && names { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// Batches that get a plan. `t` is the first candidate for the temporary name.

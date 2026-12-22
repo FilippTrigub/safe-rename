@@ -1,0 +1,84 @@
+//! What the tool prints about a batch.
+//!
+//! Names are quoted, and each byte is escaped that is a quote, a backslash or not printable ASCII.
+//! So a name can't disturb the terminal, and different names never look the same.
+
+use crate::model::{Name, Refusal, Request, Step};
+use crate::temporary::is_leftover;
+
+pub fn quoted(name: &[u8]) -> String {
+    format!("\"{}\"", name.escape_ascii())
+}
+
+fn renaming(from: &[u8], to: &[u8]) -> String {
+    format!("{} -> {}", quoted(from), quoted(to))
+}
+
+/// The numbered steps, each on its own line.
+pub fn plan_text(steps: &[Step]) -> String {
+    if steps.is_empty() {
+        return String::from("Nothing to do: every file already has the requested name.\n");
+    }
+    let mut text = match steps.len() {
+        1 => String::from("Plan with 1 step:\n"),
+        count => format!("Plan with {count} steps:\n"),
+    };
+    for (step, number) in steps.iter().zip(1usize..) {
+        text.push_str(&format!("{number}. {}\n", renaming(&step.from, &step.to)));
+    }
+    text
+}
+
+/// The names that an earlier run may have left behind, or nothing if there are none.
+pub fn leftovers_text(names: &[Name]) -> String {
+    let mut text = String::new();
+    for name in names {
+        if is_leftover(name) {
+            text.push_str(&format!("  {}\n", quoted(name)));
+        }
+    }
+    if text.is_empty() {
+        return text;
+    }
+    format!("Note: an earlier run that was interrupted may have left these temporary names:\n{text}")
+}
+
+/// Why the planner refuses, in plain words. Requests are counted from 1.
+pub fn refusal_text(why: &Refusal, names: &[Name], requests: &[Request]) -> String {
+    let ask = |at: &usize| {
+        let request = &requests.get(*at).expect("the planner names a request that exists");
+        format!("request {} ({})", at.saturating_add(1), renaming(&request.from, &request.to))
+    };
+    let name = |at: &usize| quoted(names.get(*at).expect("the planner names a file that exists"));
+    let reason = match why {
+        Refusal::DuplicateExisting { first, second: _ } => format!(
+            "the folder lists {} twice. Another program may be changing it. Try again.",
+            name(first)
+        ),
+        Refusal::InvalidExisting { at } => {
+            format!("the folder lists {}, which is not a valid name.", name(at))
+        }
+        Refusal::InvalidRequest { at } => format!(
+            "{} has an invalid name. A name has 1 to 255 bytes and no slash, and is not \".\" or \"..\".",
+            ask(at)
+        ),
+        Refusal::SourceMissing { at } => {
+            format!("{} renames a file that is not in the folder.", ask(at))
+        }
+        Refusal::SourceTwice { at, other } => {
+            format!("{} and {} rename the same file.", ask(at), ask(other))
+        }
+        Refusal::TargetTwice { at, other } => {
+            format!("{} and {} ask for the same new name.", ask(at), ask(other))
+        }
+        Refusal::TargetTaken { at, holder } => format!(
+            "{} would overwrite {}, which is in the folder and is not being renamed.",
+            ask(at),
+            name(holder)
+        ),
+        Refusal::NoFreeTemporary => {
+            String::from("none of the random temporary names is free. Try again.")
+        }
+    };
+    format!("Refused: {reason}\nNothing has been renamed.\n")
+}

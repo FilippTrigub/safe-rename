@@ -1,0 +1,42 @@
+//! The temporary names that the tool offers to the planner.
+
+use crate::folder::count_in;
+use crate::model::Name;
+use std::io::{self, ErrorKind};
+use std::os::linux;
+
+const PREFIX: &str = "renamer-tmp-";
+const CANDIDATES: usize = 8;
+
+/// The number of Linux's error for a call that a signal cut short.
+const INTERRUPTED: i32 = 4;
+
+/// New candidates, each with 16 random hexadecimal digits after the prefix.
+#[unconfined]
+pub fn candidates() -> io::Result<Vec<Name>> {
+    let mut names = Vec::new();
+    for _ in 0..CANDIDATES {
+        let number = u64::from_le_bytes(random_bytes()?);
+        names.push(format!("{PREFIX}{number:016x}").into_bytes());
+    }
+    Ok(names)
+}
+
+/// Whether an earlier run may have left this name behind.
+pub fn is_leftover(name: &[u8]) -> bool {
+    name.starts_with(PREFIX.as_bytes())
+}
+
+/// Linux gives so few bytes whole or not at all, so fewer are an error.
+#[unconfined]
+fn random_bytes() -> io::Result<[u8; 8]> {
+    let mut bytes = [0; 8];
+    loop {
+        match count_in(linux::getrandom(&mut bytes, 0)) {
+            Ok(8) => return Ok(bytes),
+            Ok(_) => return Err(io::Error::new(ErrorKind::UnexpectedEof, "Linux gave too few")),
+            Err(error) if error.raw_os_error() == Some(INTERRUPTED) => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
