@@ -1,7 +1,7 @@
 # 05 · Prove the chain walk
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** 01, 03
 
