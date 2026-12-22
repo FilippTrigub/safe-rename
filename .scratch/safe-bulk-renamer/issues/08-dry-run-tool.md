@@ -1,7 +1,7 @@
 # 08 · Dry run on a real folder
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** 07
 
