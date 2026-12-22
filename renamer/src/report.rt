@@ -29,6 +29,20 @@ pub fn plan_text(steps: &[Step]) -> String {
     text
 }
 
+/// What the tool says before it runs the step at this position.
+pub fn step_text(steps: &[Step], at: usize, step: &Step) -> String {
+    let number = at.saturating_add(1);
+    format!("Step {number} of {}: {}\n", steps.len(), renaming(&step.from, &step.to))
+}
+
+/// What the tool says after all of the steps.
+pub fn done_text(steps: &[Step]) -> String {
+    match steps.len() {
+        1 => String::from("Done: 1 rename.\n"),
+        count => format!("Done: {count} renames.\n"),
+    }
+}
+
 /// The names that an earlier run may have left behind, or nothing if there are none.
 pub fn leftovers_text(names: &[Name]) -> String {
     let mut text = String::new();

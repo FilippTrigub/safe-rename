@@ -2,9 +2,9 @@
 //! answer. It is proved memory-safe, and nothing more.
 
 use crate::folder::Folder;
-use crate::model::Request;
+use crate::model::{Request, Step};
 use crate::planner::plan;
-use crate::report::{leftovers_text, plan_text, quoted, refusal_text};
+use crate::report::{done_text, leftovers_text, plan_text, quoted, refusal_text, step_text};
 use crate::temporary::candidates;
 use std::env;
 use std::io;
@@ -23,8 +23,8 @@ Renames many files in one folder at once, and never overwrites one.
 
 Usage: renamer [--apply] FOLDER FROM TO [FROM TO]...
 
-Without --apply, it prints the plan and changes nothing.
---apply is not available yet.
+Without --apply, it prints the plan and changes nothing. With --apply, it
+prints the plan, and then carries it out, printing each step before it runs.
 
 Arguments go by position. --apply counts only as the first argument, and
 everything after FOLDER is a name, even --apply or -x. For a folder that is
@@ -98,13 +98,9 @@ fn batch() -> Result<Option<Batch>, String> {
     Ok(Some(Batch { apply, folder, requests }))
 }
 
-/// Prints the plan or the refusal.
+/// Prints the plan or the refusal, and carries the plan out if the user asks for that.
 #[unconfined]
 fn answer(batch: &Batch) -> Result<ExitCode, String> {
-    if batch.apply {
-        return Err(String::from("--apply is not available yet. Nothing has been renamed."));
-    }
-
     let folder = Folder::open(batch.folder)
         .map_err(|error| format!("can't open the folder {}: {error}", quoted(batch.folder)))?;
     let names = folder
@@ -115,6 +111,7 @@ fn answer(batch: &Batch) -> Result<ExitCode, String> {
 
     warn(&leftovers_text(&names))?;
     match plan(&names, &batch.requests, &candidates) {
+        Ok(steps) if batch.apply => apply(&folder, &steps),
         Ok(steps) => {
             print(&format!("{}Dry run: nothing has been renamed.\n", plan_text(&steps)))?;
             Ok(ExitCode::SUCCESS)
@@ -124,6 +121,28 @@ fn answer(batch: &Batch) -> Result<ExitCode, String> {
             Ok(ExitCode::from(REFUSED))
         }
     }
+}
+
+/// Prints the whole plan, and then runs it.
+#[unconfined]
+fn apply(folder: &Folder, steps: &[Step]) -> Result<ExitCode, String> {
+    print(&plan_text(steps))?;
+    if steps.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    execute(folder, steps)?;
+    print(&done_text(steps))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Runs the steps in order, and prints each before it runs. Stops at the first error.
+#[unconfined]
+fn execute(folder: &Folder, steps: &[Step]) -> Result<(), String> {
+    for (step, at) in steps.iter().zip(0usize..) {
+        print(&step_text(steps, at, step))?;
+        folder.rename_if_free(&step.from, &step.to).map_err(|error| format!("{error}"))?;
+    }
+    Ok(())
 }
 
 // These don't use `io::stdout()` and `io::stderr()`, which report no error if the stream is closed.

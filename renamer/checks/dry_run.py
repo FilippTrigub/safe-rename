@@ -11,7 +11,8 @@ Every run of the tool here is checked for all of this:
 A plan is read back from the printed text, and check_plan.py judges it. A refusal has to have
 exactly the expected text.
 
-The files are in a fresh folder in .cache/, which is gone afterwards.
+The files are in a fresh folder in .cache/, which is gone afterwards. No other folder ever gets an
+--apply: `start` refuses it. apply.py, which checks --apply, uses the helpers here.
 """
 
 import ctypes
@@ -47,7 +48,9 @@ TOOL = None  # The built program.
 
 # SYSTEM CALLS
 
-OPEN, OPENAT, GETDENTS64, GETRANDOM = 2, 257, 217, 318  # Their numbers on x86-64.
+# Their numbers on x86-64.
+OPEN, OPENAT, GETDENTS64, GETRANDOM, RENAMEAT2 = 2, 257, 217, 318, 316
+RENAME_NOREPLACE = 1
 SAFE_CALLS = {
     "write": 1, "close": 3, "mmap": 9, "rt_sigaction": 13, "rt_sigprocmask": 14, "mremap": 25,
     "madvise": 28, "execve": 59, "getrlimit": 97, "sysinfo": 99, "getdents64": GETDENTS64,
@@ -55,12 +58,14 @@ SAFE_CALLS = {
 }
 
 
-def limit_calls(answers):
+def limit_calls(answers, may_rename=False):
     """Has Linux kill this process if it makes another call than the safe ones. `answers` has calls
-    that Linux must not run, each with the error number to answer. An error of 0 is an answer of 0."""
+    that Linux must not run, each with the error number to answer. An error of 0 is an answer of 0.
+    With `may_rename`, a rename is safe too, if it can't overwrite a file."""
     load, equal, any_bit, give = 0x20, 0x15, 0x45, 0x06
     allow, kill, error = 0x7FFF0000, 0x80000000, 0x00050000
-    number, architecture, second, third = 0, 4, 24, 32  # Offsets in Linux's `struct seccomp_data`.
+    # Offsets in Linux's `struct seccomp_data`.
+    number, architecture, second, third, fifth = 0, 4, 24, 32, 48
     program = [(load, 0, 0, architecture), (equal, 1, 0, 0xC000003E), (give, 0, 0, kill),
                (load, 0, 0, number)]
     for call, answer in answers.items():
@@ -71,6 +76,9 @@ def limit_calls(answers):
     for call, flags in ((OPEN, second), (OPENAT, third)):
         program += [(equal, 0, 4, call), (load, 0, 0, flags), (any_bit, 0, 1, may_change),
                     (give, 0, 0, kill), (give, 0, 0, allow)]
+    if may_rename:
+        program += [(equal, 0, 3, RENAMEAT2), (load, 0, 0, fifth), (equal, 0, 1, RENAME_NOREPLACE),
+                    (give, 0, 0, allow)]
     program += [(give, 0, 0, kill)]
 
     code = ctypes.create_string_buffer(b"".join(struct.pack("HBBI", *line) for line in program))
@@ -83,17 +91,40 @@ def limit_calls(answers):
         raise OSError(ctypes.get_errno(), "Linux refuses the limit on system calls")
 
 
-def run(*arguments, answers=None, closed=(), **options):
-    """Runs the tool in the scratch folder, and returns its exit code, standard output and error."""
+def require_scratch(folder):
+    """Fails unless the folder is inside the fresh scratch folder of this script."""
+    scratch = os.path.realpath(WORK)
+    path = os.path.realpath(os.path.join(os.fsencode(WORK), os.fsencode(folder)))
+    if (os.path.dirname(scratch) != os.path.realpath(ROOT / ".cache")
+            or not path.startswith(os.fsencode(scratch) + b"/")):
+        raise RuntimeError(f"--apply must never run outside the scratch folder: {path!r}")
+
+
+def start(*arguments, answers=None, closed=(), **options):
+    """Starts the tool in the scratch folder. Only with --apply may it rename."""
+    apply = os.fsencode(arguments[0]) == b"--apply" if arguments else False
+    if apply and len(arguments) > 1:
+        require_scratch(arguments[1])
+
     def prepare():
         for descriptor in closed:
             os.close(descriptor)
-        limit_calls(answers or {})
+        limit_calls(answers or {}, may_rename=apply)
 
     streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, **options}
-    done = subprocess.run([TOOL, *arguments], cwd=WORK, stdin=subprocess.DEVNULL, timeout=60,
-                          close_fds=False, preexec_fn=prepare, **streams)
-    return done.returncode, done.stdout, done.stderr
+    return subprocess.Popen([TOOL, *arguments], cwd=WORK, stdin=subprocess.DEVNULL,
+                            close_fds=False, preexec_fn=prepare, **streams)
+
+
+def run(*arguments, **options):
+    """Runs the tool in the scratch folder, and returns its exit code, standard output and error."""
+    with start(*arguments, **options) as tool:
+        try:
+            output, error = tool.communicate(timeout=60)
+        except BaseException:
+            tool.kill()
+            raise
+    return tool.returncode, output, error
 
 
 # FILES
@@ -354,10 +385,8 @@ class Arguments(ToolTest):
         self.assertIn("Usage: renamer [--apply] FOLDER FROM TO [FROM TO]...\n", output)
         self.assertIn("about 2 MB of names", output)
         self.assertIn("Don't split a batch", output)
-
-    def test_apply_is_not_available(self):
-        self.assert_fails(["--apply", self.folder, A, B],
-                          "--apply is not available yet. Nothing has been renamed.")
+        self.assertIn("Without --apply, it prints the plan and changes nothing.", output)
+        self.assertNotIn("not available", output)
 
     def test_apply_after_the_folder_is_a_name(self):
         self.assertEqual(self.assert_plan([(b"--apply", b"-x")]), [(b"--apply", b"-x")])
@@ -464,12 +493,37 @@ class TheChecksThemselves(ToolTest):
         self.assertEqual({self.end_of(call) for call in changes}, {-signal.SIGSYS})
         self.assertEqual(snapshot(self.folder), before)
 
-    def end_of(self, call):
+    def test_only_a_rename_that_can_not_overwrite_is_allowed_with_apply(self):
+        make_files(self.folder, [A, B])
+        libc = ctypes.CDLL(None)
+        there, old, new = -100, self.folder + b"/a", self.folder + b"/new"
+
+        def rename(flags):
+            return lambda: libc.syscall(RENAMEAT2, there, old, there, new, flags)
+
+        exchange = 2
+        for call in (rename(0), rename(exchange), rename(RENAME_NOREPLACE | exchange),
+                     lambda: os.rename(old, new), lambda: os.link(old, new)):
+            self.assertEqual(self.end_of(call, may_rename=True), -signal.SIGSYS)
+        self.assertEqual(self.end_of(rename(RENAME_NOREPLACE)), -signal.SIGSYS)
+        self.assertEqual(sorted(os.listdir(self.folder)), [A, B])
+        self.assertEqual(self.end_of(rename(RENAME_NOREPLACE), may_rename=True), 0)
+        self.assertEqual(sorted(os.listdir(self.folder)), [B, b"new"])
+
+    def test_apply_is_refused_outside_the_scratch_folder(self):
+        os.symlink(ROOT, self.folder + b"/out")
+        for folder in ("/", ".", "..", "", str(WORK), str(ROOT), str(WORK) + "-other", "../../src",
+                       self.folder + b"/out", self.folder + b"/../.."):
+            for apply in ("--apply", b"--apply"):
+                with self.subTest(folder=folder), self.assertRaises(RuntimeError):
+                    start(apply, folder, A, B)
+
+    def end_of(self, call, may_rename=False):
         """The exit code of a process that makes this call under the limit."""
         child = os.fork()
         if child == 0:
             try:
-                limit_calls({})
+                limit_calls({}, may_rename)
                 call()
                 os._exit(0)
             finally:
@@ -494,13 +548,14 @@ class TheChecksThemselves(ToolTest):
                 steps_in(text)
 
 
-def main():
+def main(name="dry-run"):
+    """Builds the tool in a fresh scratch folder, and runs the tests of the script that calls this."""
     global WORK, TOOL
     # Clean up after these as after Ctrl-C. The tests would catch another exception and go on.
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, signal.default_int_handler)
     (ROOT / ".cache").mkdir(exist_ok=True)
-    WORK = Path(tempfile.mkdtemp(prefix="dry-run-", dir=ROOT / ".cache"))
+    WORK = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=ROOT / ".cache"))
     try:
         TOOL = WORK / "renamer"
         subprocess.run(["./rattle", "--build-only", "-o", TOOL.relative_to(ROOT), "renamer"],
