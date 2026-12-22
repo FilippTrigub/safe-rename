@@ -29,6 +29,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from check_plan import QUOTED, check_plan, names_in
 
@@ -506,13 +507,23 @@ class TheChecksThemselves(ToolTest):
         self.assertEqual(self.end_of(rename(RENAME_NOREPLACE), may_rename=True), 0)
         self.assertEqual(sorted(os.listdir(self.folder)), [B, b"new"])
 
-    def test_apply_is_refused_outside_the_scratch_folder(self):
+    def test_folders_outside_the_scratch_folder_are_refused(self):
         os.symlink(ROOT, self.folder + b"/out")
         for folder in ("/", ".", "..", "", str(WORK), str(ROOT), str(WORK) + "-other", "../../src",
                        self.folder + b"/out", self.folder + b"/../.."):
+            with self.subTest(folder=folder), self.assertRaises(RuntimeError):
+                require_scratch(folder)
+        require_scratch(self.folder)
+
+    def test_start_refuses_apply_outside_the_scratch_folder(self):
+        """No program can start here, even if `start` lets a folder pass."""
+        with mock.patch("subprocess.Popen") as popen:
             for apply in ("--apply", b"--apply"):
-                with self.subTest(folder=folder), self.assertRaises(RuntimeError):
-                    start(apply, folder, A, B)
+                with self.assertRaises(RuntimeError):
+                    start(apply, "/none", A, B)
+            popen.assert_not_called()
+            start("--apply", self.folder, A, B)
+            popen.assert_called_once()
 
     def end_of(self, call, may_rename=False):
         """The exit code of a process that makes this call under the limit."""
