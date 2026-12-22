@@ -1,0 +1,5 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+-- Small facts about the specification. checks/facts.sh checks them without the planner.
+pub mod Facts
