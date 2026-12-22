@@ -1,0 +1,191 @@
+//! The command-line tool: it reads the arguments and the folder, asks the planner, and prints the
+//! answer. It is proved memory-safe, and nothing more.
+
+use crate::folder::Folder;
+use crate::model::{Request, Step};
+use crate::planner::plan;
+use crate::report::{
+    Stop, Trouble, done_text, leftovers_text, plan_text, quoted, refusal_text, step_text, stop_text,
+    unsaid_text,
+};
+use crate::temporary::candidates;
+use std::env;
+use std::io;
+use std::process::ExitCode;
+
+// The usage text lists these.
+const REFUSED: u8 = 1;
+const FAILED: u8 = 2;
+const STOPPED: u8 = 3;
+
+// Linux's descriptors.
+const STANDARD_OUTPUT: u32 = 1;
+const STANDARD_ERROR: u32 = 2;
+
+const USAGE: &str = "\
+Renames many files in one folder at once, and never overwrites one.
+
+Usage: renamer [--apply] FOLDER FROM TO [FROM TO]...
+
+Without --apply, it prints the plan and changes nothing. With --apply, it
+prints the plan, and then carries it out, printing each step before it runs.
+
+Arguments go by position. --apply counts only as the first argument, and
+everything after FOLDER is a name, even --apply or -x. For a folder that is
+called --apply, write ./--apply.
+
+All renames of one run belong together, so names can be swapped, and the run
+is refused as a whole if any part of it is unsafe. Don't split a batch over
+several runs: each run knows only its own renames. It would refuse a name that
+a later run was going to free, and a problem in a later run would leave the
+batch half done. One run takes about 2 MB of names, a limit that Linux sets.
+A very full folder takes time: about 2 seconds for 40,000 files, and four times
+as long for twice as many.
+
+Names are printed in quotes, with unusual bytes escaped, such as \\n or \\xff.
+These are not shell quotes: a shell would run a part of a name like \"$(id)\".
+In bash, write $'...' around what is between the quotes.
+
+Refusals, errors and the note about leftover temporary names go to standard
+error, and everything else to standard output.
+
+Exit codes:
+  0  the plan is printed, or with --apply carried out in full, or there were
+     no arguments
+  1  the renames are refused, and nothing is renamed
+  2  wrong usage or an error, and nothing is renamed. The exception is a first
+     rename that may have been done in spite of its error: standard error then
+     says so
+  3  an error after files were renamed. Standard error then lists the steps
+     that are done and those that are not, and names a file that is left
+     under a temporary name. If all steps are done and only the last message
+     can't be printed, it says just that
+";
+
+/// What the user asks for.
+#[derive(Drop)]
+struct Batch {
+    apply: bool,
+    folder: &'static [u8],
+    requests: Vec<Request>,
+}
+
+#[unconfined]
+pub fn run() -> ExitCode {
+    let outcome = match batch() {
+        Ok(Some(batch)) => answer(&batch),
+        Ok(None) => print(USAGE).map(|_| ExitCode::SUCCESS),
+        Err(problem) => {
+            Err(format!("{problem}\nRun renamer without arguments to see how to use it."))
+        }
+    };
+    match outcome {
+        Ok(code) => code,
+        Err(problem) => {
+            // If this can't be written either, only the exit code is left to tell of the problem.
+            let _ = warn(&format!("Error: {problem}\n"));
+            ExitCode::from(FAILED)
+        }
+    }
+}
+
+/// Reads the arguments by position, as raw bytes. `None` if there are none.
+fn batch() -> Result<Option<Batch>, String> {
+    let mut arguments = env::args();
+    arguments.next_bytes(); // The program's own name.
+    let Some(first) = arguments.next_bytes() else {
+        return Ok(None);
+    };
+    let apply = first == b"--apply";
+    let folder = if apply { arguments.next_bytes() } else { Some(first) };
+    let Some(folder) = folder else {
+        return Err(String::from("the folder is missing."));
+    };
+
+    let mut requests = Vec::new();
+    while let Some(from) = arguments.next_bytes() {
+        let Some(to) = arguments.next_bytes() else {
+            return Err(format!("the number of names is odd: {} has no new name.", quoted(from)));
+        };
+        requests.push(Request { from: from.to_vec(), to: to.to_vec() });
+    }
+    if requests.is_empty() {
+        return Err(String::from("there are no names after the folder."));
+    }
+    Ok(Some(Batch { apply, folder, requests }))
+}
+
+/// Prints the plan or the refusal, and carries the plan out if the user asks for that.
+#[unconfined]
+fn answer(batch: &Batch) -> Result<ExitCode, String> {
+    let folder = Folder::open(batch.folder)
+        .map_err(|error| format!("can't open the folder {}: {error}", quoted(batch.folder)))?;
+    let names = folder
+        .names()
+        .map_err(|error| format!("can't list the folder {}: {error}", quoted(batch.folder)))?;
+    let candidates =
+        candidates().map_err(|error| format!("can't get random bytes from Linux: {error}"))?;
+
+    warn(&leftovers_text(&names))?;
+    match plan(&names, &batch.requests, &candidates) {
+        Ok(steps) if batch.apply => apply(&folder, &steps),
+        Ok(steps) => {
+            print(&format!("{}Dry run: nothing has been renamed.\n", plan_text(&steps)))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(why) => {
+            warn(&refusal_text(&why, &names, &batch.requests))?;
+            Ok(ExitCode::from(REFUSED))
+        }
+    }
+}
+
+/// Prints the whole plan, and then runs it.
+#[unconfined]
+fn apply(folder: &Folder, steps: &[Step]) -> Result<ExitCode, String> {
+    print(&plan_text(steps))
+        .map_err(|problem| format!("{problem}. Nothing has been renamed."))?;
+    if steps.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let (code, report) = match execute(folder, steps) {
+        Ok(()) => match print(&done_text(steps)) {
+            Ok(()) => return Ok(ExitCode::SUCCESS),
+            Err(problem) => (STOPPED, unsaid_text(steps, &problem)),
+        },
+        Err(stop) => (if stop.done == 0 { FAILED } else { STOPPED }, stop_text(steps, &stop)),
+    };
+    // If this can't be written either, only the exit code is left to tell of the problem.
+    let _ = warn(&report);
+    Ok(ExitCode::from(code))
+}
+
+/// Runs the steps in order, and prints each before it runs. Stops at the first error.
+#[unconfined]
+fn execute(folder: &Folder, steps: &[Step]) -> Result<(), Stop> {
+    for (step, done) in steps.iter().zip(0usize..) {
+        if let Err(problem) = print(&step_text(steps, done, step)) {
+            return Err(Stop { done, trouble: Trouble::Print(problem) });
+        }
+        if let Err(error) = folder.rename_if_free(&step.from, &step.to) {
+            return Err(Stop { done, trouble: Trouble::Rename(error) });
+        }
+    }
+    Ok(())
+}
+
+// These don't use `io::stdout()` and `io::stderr()`, which report no error if the stream is closed.
+
+/// Writes all of it to standard output, or fails.
+#[unconfined]
+fn print(text: &str) -> Result<(), String> {
+    io::write_all(STANDARD_OUTPUT, text.as_bytes())
+        .map_err(|error| format!("can't write to standard output: {error}"))
+}
+
+/// Writes all of it to standard error, or fails.
+#[unconfined]
+fn warn(text: &str) -> Result<(), String> {
+    io::write_all(STANDARD_ERROR, text.as_bytes())
+        .map_err(|error| format!("can't write to standard error: {error}"))
+}

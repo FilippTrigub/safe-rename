@@ -1,0 +1,432 @@
+//! The planner. `./rattle --proved renamer` proves its whole contract, for every input.
+
+use crate::model::{Name, Refusal, Request, Step};
+use crate::order::{emit, walk};
+
+ghost {
+    from Rattle.renamer.types use
+        model-Refusal as Why, model-Request as Wish, model-Step as Move
+};
+
+/// Orders the renames so that no file is overwritten or lost, or says why it can't.
+/// `names` is the folder, and `candidates` are names to try as the temporary name.
+/// `specs/Lib.antt` defines every word that the contract uses.
+// Promise 5: it always finishes and never panics, unless memory runs out.
+#[total]
+pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result<Vec<Step>, Refusal>
+    // Promises 1 to 3: every step can run, and the folder ends up exactly as asked.
+    ensures reaches_goal {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.run steps names.now ≡ Some (specs.renamed requests.now names.now)
+    }
+    // Promise 2, for each request: its file existed, and ends up under the requested name.
+    ensures every_request_met {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.EveryRequestMet names.now requests.now
+    }
+    // Every step moves a requested file, to its requested name or to a name that was not in
+    // the folder and is nobody's target.
+    ensures only_requested_moves {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.OnlyRequestedMoves names.now requests.now steps
+    }
+    // Every name in every step is valid.
+    ensures only_valid_names {
+        (steps : List Move) → result ≡ Ok steps → specs.OnlyValidNames steps
+    }
+    // After any part of the plan, at most one file is under a temporary name.
+    ensures at_most_one_temporary {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.AtMostOneTemporary names.now requests.now steps
+    }
+    // If there is a plan, none of the eight reasons to refuse applies.
+    ensures no_reason_to_refuse {
+        (steps : List Move) → result ≡ Ok steps →
+          (why : Why) → specs.Justified why names.now requests.now candidates.now → ⊥
+    }
+    // Promise 4: the reason for a refusal is one of the eight listed, and it is true.
+    ensures justified {
+        (why : Why) → result ≡ Err why →
+          specs.Justified why names.now requests.now candidates.now
+    }
+{
+    if let Some(why) = folder_problem(names) {
+        return Err(why);
+    }
+    if let Some(why) = first_problem(names, requests) {
+        return Err(why);
+    }
+    let Some(chosen) = free_candidate(names, requests, candidates) else {
+        return Err(Refusal::NoFreeTemporary);
+    };
+    Ok(order(requests, &candidates[chosen]))
+}
+
+/// An invalid name or a name that occurs twice, if the folder list has one.
+#[total]
+fn folder_problem(names: &[Name]) -> Option<Refusal>
+    // The problem is true, whatever the requests and the candidates are.
+    ensures justified {
+        (why : Why) (requests : List Wish) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests candidates
+    }
+    ensures all_valid {
+        result ≡ None → (i : ℕ) (name : specs.Name) → specs.At names.now i name →
+          specs.valid name ≡ true
+    }
+    ensures all_distinct { result ≡ None → specs.distinct names.now ≡ true }
+{
+    let mut i = 0;
+    while i < names.len() {
+        if !is_valid(&names[i]) {
+            return Some(Refusal::InvalidExisting { at: i });
+        }
+        if let Some(first) = position(names, &names[i]) {
+            if first < i {
+                return Some(Refusal::DuplicateExisting { first, second: i });
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The problem of the first request that has one.
+#[total]
+fn first_problem(names: &[Name], requests: &[Request]) -> Option<Refusal>
+    ensures justified {
+        (why : Why) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests.now candidates
+    }
+    // It is one of the five problems of a request `bad`, and no earlier request has any of them.
+    ensures first {
+        (why : Why) → result ≡ Some why →
+          (bad : ℕ) × (kind : ℕ) × (other : ℕ) × (holder : ℕ) ×
+            (let at = bad in specs.At
+              [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+                types.TargetTwice at other, types.TargetTaken at holder ]
+              kind why) ×
+            ((at kind other holder : ℕ) (problem : Why) → at < bad →
+              specs.At
+                [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+                  types.TargetTwice at other, types.TargetTaken at holder ]
+                kind problem →
+              specs.Justified problem names.now requests.now [] → ⊥)
+    }
+    // Without a problem, no request has any of the five.
+    ensures complete {
+        result ≡ None → (at kind other holder : ℕ) (problem : Why) →
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind problem →
+          specs.Justified problem names.now requests.now [] → ⊥
+    }
+{
+    let mut at = 0;
+    while at < requests.len() {
+        if let Some(why) = classify(names, requests, at) {
+            return Some(why);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// A problem of the request at position `at`, exactly when it has one.
+#[total]
+fn classify(names: &[Name], requests: &[Request], at: usize) -> Option<Refusal>
+    requires request_exists { at < length requests.now }
+    ensures justified {
+        (why : Why) (candidates : List specs.Name) → result ≡ Some why →
+          specs.Justified why names.now requests.now candidates
+    }
+    // The problem is one of the five that a request can have, and it is about this request.
+    ensures this_request {
+        (why : Why) → result ≡ Some why → (kind : ℕ) × (other : ℕ) × (holder : ℕ) ×
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind why
+    }
+    // Without a problem, none of the five is true of this request.
+    ensures complete {
+        result ≡ None → (kind other holder : ℕ) (problem : Why) →
+          specs.At
+            [ types.InvalidRequest at, types.SourceMissing at, types.SourceTwice at other,
+              types.TargetTwice at other, types.TargetTaken at holder ]
+            kind problem →
+          specs.Justified problem names.now requests.now [] → ⊥
+    }
+{
+    let request = &requests[at];
+    if !is_valid(&request.from) || !is_valid(&request.to) {
+        return Some(Refusal::InvalidRequest { at });
+    }
+    if position(names, &request.from).is_none() {
+        return Some(Refusal::SourceMissing { at });
+    }
+    if let Some(other) = other_request_from(requests, at, &request.from) {
+        return Some(Refusal::SourceTwice { at, other });
+    }
+    if let Some(other) = other_request_to(requests, at, &request.to) {
+        return Some(Refusal::TargetTwice { at, other });
+    }
+    let Some(holder) = position(names, &request.to) else {
+        return None;
+    };
+    if request_from(requests, &request.to).is_none() {
+        return Some(Refusal::TargetTaken { at, holder });
+    }
+    None
+}
+
+/// The first candidate that is valid, not in the folder and nobody's target.
+#[total]
+fn free_candidate(names: &[Name], requests: &[Request], candidates: &[Name]) -> Option<usize>
+    ensures free {
+        (i : ℕ) → result ≡ Some i → (candidate : specs.Name) ×
+          specs.At candidates.now i candidate × (specs.valid candidate ≡ true) ×
+          (specs.unclaimed names.now requests.now candidate ≡ true)
+    }
+    // Every earlier candidate is invalid or claimed.
+    ensures first {
+        (i : ℕ) → result ≡ Some i → (j : ℕ) (candidate : specs.Name) → j < i →
+          specs.At candidates.now j candidate →
+          (specs.valid candidate ≡ false) ⊎
+            (specs.unclaimed names.now requests.now candidate ≡ false)
+    }
+    ensures none_free {
+        result ≡ None →
+          specs.Justified types.NoFreeTemporary names.now requests.now candidates.now
+    }
+{
+    let mut i = 0;
+    while i < candidates.len() {
+        let candidate = &candidates[i];
+        if is_valid(candidate)
+            && position(names, candidate).is_none()
+            && request_to(requests, candidate).is_none()
+        {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The steps for requests that have no problem. `temporary` is a free name.
+#[total]
+fn order(requests: &[Request], temporary: &[u8]) -> Vec<Step>
+    requires sources_differ {
+        (i j : ℕ) (name : specs.Name) → specs.At (specs.sources requests.now) i name →
+          specs.At (specs.sources requests.now) j name → i ≡ j
+    }
+    requires targets_differ {
+        (i j : ℕ) (name : specs.Name) → specs.At (specs.targets requests.now) i name →
+          specs.At (specs.targets requests.now) j name → i ≡ j
+    }
+    requires requests_valid {
+        (i : ℕ) (request : Wish) → specs.At requests.now i request →
+          (specs.valid request.from ≡ true) × (specs.valid request.to ≡ true)
+    }
+    requires temporary_valid { specs.valid temporary.now ≡ true }
+    // Take any folder without repeats that has every source, where a file that has a wanted name is
+    // renamed too, and where the temporary name is unclaimed. There, the steps keep every line
+    // that the contract of `plan` has about them. The code does not need the folder.
+    ensures steps_run {
+        (names : List specs.Name) → specs.distinct names ≡ true →
+          ((i : ℕ) (name : specs.Name) → specs.At (specs.sources requests.now) i name →
+            specs.contains names name ≡ true) →
+          ((i : ℕ) (name : specs.Name) → specs.At (specs.targets requests.now) i name →
+            specs.contains names name ≡ true →
+            specs.contains (specs.sources requests.now) name ≡ true) →
+          specs.unclaimed names requests.now temporary.now ≡ true →
+          (specs.run result names ≡ Some (specs.renamed requests.now names)) ×
+            specs.OnlyRequestedMoves names requests.now result ×
+            specs.OnlyValidNames result ×
+            specs.AtMostOneTemporary names requests.now result
+    }
+{
+    let blocked_by = blockers(requests);
+    let mut done = vec![false; requests.len()];
+    let mut steps = Vec::new();
+    let mut start = 0;
+    while start < requests.len() {
+        let request = &requests[start];
+        if !done[start] && !same(&request.from, &request.to) {
+            let (path, closed) = walk(start, &blocked_by, &done);
+            emit(&mut steps, &path, closed, requests, temporary);
+            mark(&mut done, &path);
+        }
+        start += 1;
+    }
+    steps
+}
+
+/// For each request, the request whose file holds its target, if any.
+#[total]
+fn blockers(requests: &[Request]) -> Vec<Option<usize>>
+    ensures same_length { length result ≡ length requests.now }
+    // The source of request `j` is the target of request `i`.
+    ensures blocked {
+        (i j : ℕ) → specs.At result i (Some j) → (name : specs.Name) ×
+          specs.At (specs.targets requests.now) i name ×
+          specs.At (specs.sources requests.now) j name
+    }
+    // No request has the target of request `i` as its source.
+    ensures not_blocked {
+        (i : ℕ) (name : specs.Name) → specs.At result i None →
+          specs.At (specs.targets requests.now) i name →
+          specs.contains (specs.sources requests.now) name ≡ false
+    }
+{
+    let mut blocked_by = Vec::new();
+    for request in requests {
+        blocked_by.push(request_from(requests, &request.to));
+    }
+    blocked_by
+}
+
+/// Marks the requests on the path as done.
+#[total]
+fn mark(done: &mut [bool], path: &[usize])
+    requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length done.old }
+    ensures same_length { length done.new ≡ length done.old }
+    // Afterwards, a request is done exactly if it was done before or is on the path.
+    ensures marks {
+        (j : ℕ) → specs.At done.old j true ⊎ ((i : ℕ) × specs.At path.now i j) →
+          specs.At done.new j true
+    }
+    ensures marks_no_other {
+        (j : ℕ) → specs.At done.new j true →
+          specs.At done.old j true ⊎ ((i : ℕ) × specs.At path.now i j)
+    }
+{
+    for &i in path {
+        done[i] = true;
+    }
+}
+
+/// The first position of a name in a list.
+#[total]
+fn position(names: &[Name], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At names.now i name.now }
+    ensures first {
+        (i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → specs.At names.now j name.now → ⊥
+    }
+    ensures missing { result ≡ None → specs.contains names.now name.now ≡ false }
+{
+    let mut i = 0;
+    while i < names.len() {
+        if same(&names[i], name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request that renames the file `name`.
+#[total]
+fn request_from(requests: &[Request], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At (specs.sources requests.now) i name.now }
+    ensures missing { result ≡ None → specs.contains (specs.sources requests.now) name.now ≡ false }
+{
+    let mut i = 0;
+    while i < requests.len() {
+        if same(&requests[i].from, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request whose target is `name`.
+#[total]
+fn request_to(requests: &[Request], name: &[u8]) -> Option<usize>
+    ensures found { (i : ℕ) → result ≡ Some i → specs.At (specs.targets requests.now) i name.now }
+    ensures missing { result ≡ None → specs.contains (specs.targets requests.now) name.now ≡ false }
+{
+    let mut i = 0;
+    while i < requests.len() {
+        if same(&requests[i].to, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request, other than the one at `at`, that renames the file `name`.
+#[total]
+fn other_request_from(requests: &[Request], at: usize, name: &[u8]) -> Option<usize>
+    ensures found {
+        (i : ℕ) → result ≡ Some i → (at ≢ i) × specs.At (specs.sources requests.now) i name.now
+    }
+    ensures missing {
+        result ≡ None → (i : ℕ) → specs.At (specs.sources requests.now) i name.now → i ≡ at
+    }
+{
+    let mut i = 0;
+    while i < requests.len() {
+        if i != at && same(&requests[i].from, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request, other than the one at `at`, whose target is `name`.
+#[total]
+fn other_request_to(requests: &[Request], at: usize, name: &[u8]) -> Option<usize>
+    ensures found {
+        (i : ℕ) → result ≡ Some i → (at ≢ i) × specs.At (specs.targets requests.now) i name.now
+    }
+    ensures missing {
+        result ≡ None → (i : ℕ) → specs.At (specs.targets requests.now) i name.now → i ≡ at
+    }
+{
+    let mut i = 0;
+    while i < requests.len() {
+        if i != at && same(&requests[i].to, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether a name has 1 to 255 bytes, no NUL, no `/`, and is not `.` or `..`.
+#[total]
+fn is_valid(name: &[u8]) -> bool
+    ensures { result ≡ specs.valid name.now }
+{
+    if name.len() < 1 || name.len() > 255 || has(0, name) || has(b'/', name) {
+        return false;
+    }
+    !same(name, b".") && !same(name, b"..")
+}
+
+/// Whether the byte occurs in the name.
+#[total]
+fn has(byte: u8, name: &[u8]) -> bool
+    ensures { result ≡ specs.has byte name.now }
+{
+    for &other in name {
+        if other == byte {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether two names have the same bytes.
+#[total]
+fn same(one: &[u8], other: &[u8]) -> bool
+    ensures { result ≡ specs.same one.now other.now }
+{
+    one == other
+}

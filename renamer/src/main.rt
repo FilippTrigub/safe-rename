@@ -1,0 +1,18 @@
+//! Renames many files in one folder. `tool.rt` has the usage text.
+
+#![targets("x86_64-linux")]
+
+mod folder;
+mod model;
+mod order;
+mod planner;
+mod report;
+mod temporary;
+mod tool;
+
+use std::process::ExitCode;
+
+#[unconfined]
+fn main() -> ExitCode {
+    tool::run()
+}

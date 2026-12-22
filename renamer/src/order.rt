@@ -1,0 +1,139 @@
+//! The order of the renames. Requests are numbers here: positions in the request list.
+//! `blocked_by` has, for each request, the request whose file holds its target, if any.
+
+use crate::model::{Request, Step};
+
+ghost {
+    from Rattle.renamer.types use model-Request as Wish, model-Step as Move
+};
+ghost { from std.List use map, reverse };
+ghost { from native.List use get_or };
+
+/// Follows the blockers from `start`, and returns the requests on the way. The flag says whether
+/// the walk came back to `start`, which makes the path a cycle. Otherwise the last target is free.
+/// A blocker that is already done has moved away, so its old name is free too.
+#[total]
+pub fn walk(start: usize, blocked_by: &[Option<usize>], done: &[bool]) -> (Vec<usize>, bool)
+    requires start_exists { start < length blocked_by.now }
+    requires same_length { length done.now ≡ length blocked_by.now }
+    requires blockers_exist {
+        (i j : ℕ) → specs.At blocked_by.now i (Some j) → j < length blocked_by.now
+    }
+    // Without this, a walk could enter a cycle in the middle and never end.
+    requires blocks_at_most_one {
+        (i k j : ℕ) →
+          specs.At blocked_by.now i (Some j) → specs.At blocked_by.now k (Some j) → i ≡ k
+    }
+    requires start_not_done { specs.At done.now start false }
+    ensures begins { specs.At result.0 0 start }
+    ensures requests_exist { (i j : ℕ) → specs.At result.0 i j → j < length blocked_by.now }
+    // Each request on the path is blocked by the next.
+    ensures each_blocks_next {
+        (i j next : ℕ) → specs.At result.0 i j → specs.At result.0 (i + 1) next →
+          specs.At blocked_by.now j (Some next)
+    }
+    ensures no_repeats {
+        (i k j : ℕ) → specs.At result.0 i j → specs.At result.0 k j → i ≡ k
+    }
+    ensures none_done { (i j : ℕ) → specs.At result.0 i j → specs.At done.now j false }
+    // Without the flag, nothing blocks the last request, or only a request that is done.
+    ensures free_end {
+        result.1 ≡ false → (i j : ℕ) → i + 1 ≡ length result.0 → specs.At result.0 i j →
+          specs.At blocked_by.now j None ⊎
+            ((blocker : ℕ) × specs.At blocked_by.now j (Some blocker) ×
+              specs.At done.now blocker true)
+    }
+    // With the flag, the start blocks the last request, so the path is the whole cycle.
+    ensures cycle {
+        result.1 ≡ true → (i j : ℕ) → i + 1 ≡ length result.0 → specs.At result.0 i j →
+          specs.At blocked_by.now j (Some start)
+    }
+{
+    let mut path = Vec::new();
+    path.push(start);
+    let mut last = start;
+    'follow: loop {
+        let Some(blocker) = blocked_by[last] else {
+            return (path, false);
+        };
+        if done[blocker] {
+            return (path, false);
+        }
+        if blocker == start {
+            return (path, true);
+        }
+        path.push(blocker);
+        last = blocker;
+    }
+}
+
+/// Appends the steps for one walk. Each request on the path waits for the next one, so they run
+/// from the end backwards. In a cycle, the first file steps aside to the temporary name.
+#[total]
+pub fn emit(
+    steps: &mut Vec<Step>,
+    path: &[usize],
+    closed: bool,
+    requests: &[Request],
+    temporary: &[u8],
+)
+    requires not_empty { 0 < length path.now }
+    requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+    // Without a cycle: a step for each request on the path, from its end to its start. (The empty
+    // request stands for a position that does not exist. No path has one.)
+    ensures chain {
+        closed ≡ false → steps.new ≡ steps.old ++
+            (map
+              (λ j. record {
+                from = (get_or requests.now j (record { from = []; to = [] })).from;
+                to = (get_or requests.now j (record { from = []; to = [] })).to;
+              })
+              (reverse path.now))
+    }
+    // In a cycle: the first file goes to the temporary name, the other requests follow from the
+    // end of the path, and then the first file takes its target.
+    ensures cycle {
+        closed ≡ true → (start : ℕ) (rest : List ℕ) (first : Wish) →
+          path.now ≡ start ∷ rest → specs.At requests.now start first →
+          steps.new ≡ steps.old ++ (record { from = first.from; to = temporary.now } ∷
+            ((map
+                (λ j. record {
+                  from = (get_or requests.now j (record { from = []; to = [] })).from;
+                  to = (get_or requests.now j (record { from = []; to = [] })).to;
+                })
+                (reverse rest))
+              ++ [ record { from = temporary.now; to = first.to } ]))
+    }
+{
+    if !closed {
+        emit_backwards(steps, path, 0, requests);
+        return;
+    }
+    let first = &requests[path[0]];
+    steps.push(Step { from: first.from.to_vec(), to: temporary.to_vec() });
+    emit_backwards(steps, path, 1, requests);
+    steps.push(Step { from: temporary.to_vec(), to: first.to.to_vec() });
+}
+
+/// Appends a step for each request on the path, from the last one back to position `stop`.
+#[total]
+fn emit_backwards(steps: &mut Vec<Step>, path: &[usize], stop: usize, requests: &[Request])
+    requires stop_exists { stop ≤ length path.now }
+    requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+    ensures appended {
+        steps.new ≡ steps.old ++
+            (map
+              (λ j. record {
+                from = (get_or requests.now j (record { from = []; to = [] })).from;
+                to = (get_or requests.now j (record { from = []; to = [] })).to;
+              })
+              (reverse (drop stop path.now)))
+    }
+{
+    let mut left = path.len();
+    while left > stop {
+        left -= 1;
+        let request = &requests[path[left]];
+        steps.push(Step { from: request.from.to_vec(), to: request.to.to_vec() });
+    }
+}

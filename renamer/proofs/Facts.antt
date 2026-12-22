@@ -1,0 +1,219 @@
+-- Small facts about specs/Lib.antt, checked by Rattle. They show that the definitions mean
+-- what they should. Most say what must fail. Run checks/facts.sh.
+
+from Rattle.renamer.types use
+    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing, SourceTwice,
+    TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use
+    At, AtMostOneTemporary, EveryRequestMet, Folder, Justified, Name, OnlyRequestedMoves,
+    OnlyValidNames, contains, distinct, renamed, run, unclaimed, valid
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, inl, inr, true, ℕ, ◌&&◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, refl
+from native.List use replicate
+from std.Bool use and-false, false≢true
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev a : Name
+a = b'a' ∷ []
+abbrev b : Name
+b = b'b' ∷ []
+abbrev c : Name
+c = b'c' ∷ []
+-- A name for temporary use.
+abbrev t : Name
+t = b't' ∷ []
+
+abbrev ask : Name → Name → Request
+ask old new = record { from = old; to = new }
+
+abbrev move : Name → Name → Step
+move old new = record { from = old; to = new }
+
+abbrev swap : List Request
+swap = ask a b ∷ ask b a ∷ []
+
+abbrev swap_plan : List Step
+swap_plan = move a t ∷ move b a ∷ move t b ∷ []
+
+-- What stands in a list of one or two items.
+in_one : {A : Type 0} {x v : A} (i : ℕ) → At (x ∷ []) i v → (i ≡ 0) × (x ≡ v)
+in_one zero found = (refl, grind_qf)
+in_one (suc _) found = grind_qf
+
+in_two : {A : Type 0} {x y v : A} (i : ℕ) → At (x ∷ y ∷ []) i v →
+    ((i ≡ 0) × (x ≡ v)) ⊎ ((i ≡ 1) × (y ≡ v))
+in_two zero found = inl (refl, grind_qf)
+in_two (suc zero) found = inr (refl, grind_qf)
+in_two (suc (suc _)) found = grind_qf
+
+-- What holds of one item holds of an item that is equal to it.
+moved_to : {A : Type 0} {x y : A} (P : A → Type 0) → Some x ≡ Some y → P x → P y
+moved_to P same holds = subst P grind_qf holds
+
+-- 1. Renaming onto an existing name fails, in every folder and whatever comes after.
+pub taken_target_fails : (folder : Folder) (step : Step) (rest : List Step) →
+    contains folder step.to ≡ true → run (step ∷ rest) folder ≡ None
+taken_target_fails folder step rest taken = grind (taken, and-false)
+
+-- 2. Renaming a file that is not there fails, in every folder and whatever comes after.
+pub missing_source_fails : (folder : Folder) (step : Step) (rest : List Step) →
+    contains folder step.from ≡ false → run (step ∷ rest) folder ≡ None
+missing_source_fails folder step rest missing = grind (missing, and-false)
+
+-- 3. No step runs in a folder list that has the same name twice.
+pub duplicate_folder_fails : (folder : Folder) (step : Step) (rest : List Step) →
+    distinct folder ≡ false → run (step ∷ rest) folder ≡ None
+duplicate_folder_fails folder step rest twice = grind (twice)
+
+-- 4. Swapping two names without a temporary name fails.
+pub direct_swap_fails : run (move a b ∷ move b a ∷ []) (a ∷ b ∷ []) ≡ None
+direct_swap_fails = refl
+
+-- 5. Swapping through a temporary name works, and the two files really trade places.
+pub swap_trades_places :
+    (run swap_plan (a ∷ b ∷ []) ≡ Some (b ∷ a ∷ [])) × (renamed swap (a ∷ b ∷ []) ≡ b ∷ a ∷ [])
+swap_trades_places = (refl, refl)
+
+-- 6. Doing nothing is not the swap that was asked for.
+pub doing_nothing_is_wrong : run [] (a ∷ b ∷ []) ≢ Some (renamed swap (a ∷ b ∷ []))
+doing_nothing_is_wrong same = grind_qf
+
+-- 7. A plan that leaves a file under the temporary name is not what was asked for.
+pub leftover_is_wrong : run (move a t ∷ []) (a ∷ []) ≢ Some (renamed (ask a b ∷ []) (a ∷ []))
+leftover_is_wrong same = grind_qf
+
+-- 8. In a chain each file moves one name on. The first is not carried on to the last name.
+pub chain_moves_once : renamed (ask a b ∷ ask b c ∷ []) (a ∷ b ∷ []) ≡ b ∷ c ∷ []
+chain_moves_once = refl
+
+-- 9. A request is not met if its file is missing, or if another request sends it elsewhere.
+pub missing_file_is_unmet : EveryRequestMet (a ∷ []) (ask c b ∷ []) → ⊥
+missing_file_is_unmet met = let (i, there, _) = met 0 _ refl in grind_qf (in_one i there)
+
+pub ambiguous_request_is_unmet : EveryRequestMet (a ∷ []) (ask a b ∷ ask a c ∷ []) → ⊥
+ambiguous_request_is_unmet met =
+    let (i, _, ends) = met 1 _ refl in grind_qf (in_one i ends)
+
+-- 10. Moving a file that nobody mentioned is wrong, even if it is put back.
+pub unasked_move_is_wrong :
+    OnlyRequestedMoves (a ∷ c ∷ []) (ask a b ∷ []) (move c t ∷ move t c ∷ move a b ∷ []) → ⊥
+unasked_move_is_wrong only =
+    let (i, j, _, now, asked, start, _) = only 0 _ _ refl refl in
+    grind_qf (in_one j asked, in_two i now, in_two i start)
+
+-- 11. Two files under temporary names at once is wrong.
+pub two_temporaries_are_wrong :
+    AtMostOneTemporary (a ∷ b ∷ []) swap (move a t ∷ move b c ∷ move t b ∷ move c a ∷ []) → ⊥
+two_temporaries_are_wrong most = grind_qf (most 2 _ refl 0 1 _ _ refl refl refl refl)
+
+-- 12. The invalid names are refused: empty, `.`, `..`, `../x`, one with a NUL, and 256 bytes.
+pub invalid_names :
+    (valid [] ≡ false) × (valid (b'.' ∷ []) ≡ false) × (valid (b'.' ∷ b'.' ∷ []) ≡ false) ×
+    (valid (b'.' ∷ b'.' ∷ b'/' ∷ b'x' ∷ []) ≡ false) × (valid (b'a' ∷ 0 ∷ []) ≡ false) ×
+    (valid (replicate 256 b'a') ≡ false)
+unfolding replicate
+invalid_names = (refl, refl, refl, refl, refl, refl)
+
+-- 13. Odd names are valid: `...`, a leading dash, a newline, a byte that is no text, 255 bytes.
+pub odd_names :
+    (valid (b'.' ∷ b'.' ∷ b'.' ∷ []) ≡ true) × (valid (b'-' ∷ b'a' ∷ []) ≡ true) ×
+    (valid (b'\n' ∷ []) ≡ true) × (valid (255 ∷ []) ≡ true) × (valid (replicate 255 b'a') ≡ true)
+unfolding replicate
+odd_names = (refl, refl, refl, refl, refl)
+
+-- 14. No reason justifies refusing a plain swap. So a planner that always refuses is wrong.
+pub swap_cannot_be_refused : (why : Refusal) →
+    Justified why (a ∷ b ∷ []) swap (t ∷ []) → ⊥
+swap_cannot_be_refused (DuplicateExisting first second) (order, name, one, two) =
+    grind_qf (order, in_two first one, in_two second two)
+swap_cannot_be_refused (InvalidExisting at) (name, there, bad) = elim (in_two at there) [
+    inl is ↦ grind (is.1, bad)
+  | inr is ↦ grind (is.1, bad) ]
+swap_cannot_be_refused (InvalidRequest at) (request, there, bad) = elim (in_two at there) [
+    inl is ↦ grind (is.1, bad)
+  | inr is ↦ grind (is.1, bad) ]
+swap_cannot_be_refused (SourceMissing at) (request, there, bad) = elim (in_two at there) [
+    inl is ↦ grind (is.1, bad)
+  | inr is ↦ grind (is.1, bad) ]
+swap_cannot_be_refused (SourceTwice at other) (differ, one, two, first, second, equal) =
+    grind (differ, in_two at first, in_two other second, equal)
+swap_cannot_be_refused (TargetTwice at other) (differ, one, two, first, second, equal) =
+    grind (differ, in_two at first, in_two other second, equal)
+swap_cannot_be_refused (TargetTaken at holder) (request, there, _, bad) =
+  elim (in_two at there) [
+    inl is ↦ grind (is.1, bad)
+  | inr is ↦ grind (is.1, bad) ]
+swap_cannot_be_refused NoFreeTemporary claim = grind_qf (claim 0 t refl)
+
+-- 15. The contract can be met: the swap through a temporary name keeps each of its lines.
+-- `Two` is the folder with `a` and `b`. The first line of the contract is fact 5.
+abbrev Two : Folder
+Two = a ∷ b ∷ []
+
+abbrev Met : Request → Type 0
+Met request = (i : ℕ) × At Two i request.from × At (renamed swap Two) i request.to
+
+pub swap_meets_requests : EveryRequestMet Two swap
+swap_meets_requests zero _ there = moved_to Met there (0, refl, refl)
+swap_meets_requests (suc zero) _ there = moved_to Met there (1, refl, refl)
+swap_meets_requests (suc (suc _)) _ there = grind_qf
+
+abbrev Moves : Folder → Step → Type 0
+Moves now step =
+    (i : ℕ) × (j : ℕ) × (request : Request) ×
+      At now i step.from × At swap j request × At Two i request.from ×
+      ((step.to ≡ request.to) ⊎ (unclaimed Two swap step.to ≡ true))
+
+pub swap_moves_only_requested : OnlyRequestedMoves Two swap swap_plan
+swap_moves_only_requested zero _ now there before =
+    moved_to (Moves now) there (moved_to (λ f. Moves f (move a t)) before
+      (0, 0, ask a b, refl, refl, refl, inr refl))
+swap_moves_only_requested (suc zero) _ now there before =
+    moved_to (Moves now) there (moved_to (λ f. Moves f (move b a)) before
+      (1, 1, ask b a, refl, refl, refl, inl refl))
+swap_moves_only_requested (suc (suc zero)) _ now there before =
+    moved_to (Moves now) there (moved_to (λ f. Moves f (move t b)) before
+      (0, 0, ask a b, refl, refl, refl, inl refl))
+swap_moves_only_requested (suc (suc (suc _))) _ _ there _ = grind_qf
+
+abbrev Valid : Step → Type 0
+Valid step = (valid step.from ≡ true) × (valid step.to ≡ true)
+
+pub swap_uses_valid_names : OnlyValidNames swap_plan
+swap_uses_valid_names zero _ there = moved_to Valid there (refl, refl)
+swap_uses_valid_names (suc zero) _ there = moved_to Valid there (refl, refl)
+swap_uses_valid_names (suc (suc zero)) _ there = moved_to Valid there (refl, refl)
+swap_uses_valid_names (suc (suc (suc _))) _ there = grind_qf
+
+abbrev AtMostOne : Folder → Type 0
+AtMostOne now =
+    (i j : ℕ) (one other : Name) → At now i one → At now j other →
+    unclaimed Two swap one ≡ true → unclaimed Two swap other ≡ true → i ≡ j
+
+clash : {x y : Name} → x ≡ y →
+    unclaimed Two swap x ≡ false → unclaimed Two swap y ≡ true → ⊥
+clash same claimed free = false≢true (sym claimed ∙ ap (unclaimed Two swap) same ∙ free)
+
+-- Of two names of which one is claimed, at most one is unclaimed.
+at_most_one : (x y : Name) →
+    (unclaimed Two swap x ≡ false) ⊎ (unclaimed Two swap y ≡ false) → AtMostOne (x ∷ y ∷ [])
+at_most_one x y claimed i j one other first second free free' =
+    elim (in_two i first) [
+        inl p ↦ elim (in_two j second) [
+            inl q ↦ p.0 ∙ sym q.0
+          | inr q ↦ elim claimed [ inl u ↦ absurd (clash p.1 u free) | inr u ↦ absurd (clash q.1 u free') ] ]
+      | inr p ↦ elim (in_two j second) [
+            inl q ↦ elim claimed [ inl u ↦ absurd (clash q.1 u free') | inr u ↦ absurd (clash p.1 u free) ]
+          | inr q ↦ p.0 ∙ sym q.0 ] ]
+
+pub swap_has_one_temporary : AtMostOneTemporary Two swap swap_plan
+swap_has_one_temporary zero now before = moved_to AtMostOne before (at_most_one a b (inl refl))
+swap_has_one_temporary (suc zero) now before =
+    moved_to AtMostOne before (at_most_one t b (inr refl))
+swap_has_one_temporary (suc (suc zero)) now before =
+    moved_to AtMostOne before (at_most_one t a (inr refl))
+swap_has_one_temporary (suc (suc (suc zero))) now before =
+    moved_to AtMostOne before (at_most_one b a (inl refl))
+swap_has_one_temporary (suc (suc (suc (suc _)))) now before =
+    moved_to AtMostOne before (at_most_one b a (inl refl))

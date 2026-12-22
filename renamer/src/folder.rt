@@ -1,0 +1,140 @@
+//! The folder on disk. It is opened once, and everything goes through that one handle, so the tool
+//! stays in the same folder even if its path starts to lead elsewhere.
+
+use crate::model::Name;
+use std::ffi::OsStr;
+use std::fs::{File, OpenOptions};
+use std::io::{self, ErrorKind};
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+ghost {
+    from Rattle.std.specs.System.Linux use
+        ends_at_first_zero as text_ends, is_string as is_linux_string
+};
+
+/// Makes `open` fail for anything but a folder. Without it, opening a pipe would wait forever.
+const O_DIRECTORY: i32 = 0o200000;
+
+/// Makes a rename fail if the new name is taken. Linux checks that and renames in one step.
+const RENAME_NOREPLACE: u32 = 1;
+
+/// The longest name, with its zero.
+const NAME_BYTES: usize = 256;
+
+/// Many entries fit. Linux gives the rest in further calls.
+const BUFFER_BYTES: u32 = 32768;
+
+// Where Linux's `struct linux_dirent64` has its own size and the name, which ends with a zero.
+const SIZE_OFFSET: usize = 16;
+const NAME_OFFSET: usize = 19;
+
+#[derive(Drop)]
+pub struct Folder {
+    handle: File,
+}
+
+impl Folder {
+    #[unconfined]
+    pub fn open(path: &[u8]) -> io::Result<Folder> {
+        let mut options = OpenOptions::new();
+        options.read(true).custom_flags(O_DIRECTORY);
+        let handle = options.open(Path::new(OsStr::from_bytes(path)))?;
+        Ok(Folder { handle })
+    }
+
+    /// Every name in the folder except `.` and `..`, in the order that Linux gives them. Call this
+    /// once: the handle is at the end of the list afterwards.
+    ///
+    /// The planner's promises hold only for the names it is given. So any error is an error here,
+    /// and never the end of the list.
+    #[unconfined]
+    pub fn names(&self) -> io::Result<Vec<Name>> {
+        let descriptor = self.handle.as_raw_fd().cast_unsigned();
+        let mut buffer = [0; BUFFER_BYTES as usize];
+        let mut names = Vec::new();
+        loop {
+            let answer = linux::getdents64(descriptor, &mut buffer, BUFFER_BYTES);
+            let count = count_in(answer)?;
+            if count == 0 {
+                return Ok(names);
+            }
+            let filled = buffer.get(..count);
+            if filled.and_then(|entries| add_names(entries, &mut names)).is_none() {
+                return Err(io::Error::new(ErrorKind::InvalidData, "Linux gave a malformed entry"));
+            }
+        }
+    }
+
+    /// Gives the entry `from` the name `to`, and fails if that name is taken.
+    ///
+    /// This is the only place in the tool that renames, and it makes one system call. Any error is
+    /// final, even if a signal cut the call short: trying again, or in another way, could act on
+    /// another file than the plan means.
+    #[unconfined]
+    pub fn rename_if_free(&self, from: &[u8], to: &[u8]) -> io::Result<()> {
+        let from = terminated(from)?;
+        let to = terminated(to)?;
+        let folder = self.handle.as_raw_fd().cast_unsigned();
+        let answer = linux::renameat2(folder, &from, folder, &to, RENAME_NOREPLACE);
+        count_in(answer).map(|_| ())
+    }
+}
+
+/// The name as Linux takes it, with a zero at the end. An error if Linux would read another name.
+fn terminated(name: &[u8]) -> io::Result<Vec<u8>>
+    ensures { (text : List ℕ) → result ≡ Ok text → is_linux_string text ≡ true }
+{
+    let mut text = name.to_vec();
+    text.push(0);
+    if text.len() > NAME_BYTES || !ends_at_first_zero(&text) {
+        return Err(io::Error::new(ErrorKind::InvalidInput, "the name is too long or has a zero byte"));
+    }
+    Ok(text)
+}
+
+/// Whether the text ends with a zero and has no other.
+fn ends_at_first_zero(text: &[u8]) -> bool
+    ensures { result ≡ true → text_ends text.now ≡ true }
+{
+    match text.split_first() {
+        None => false,
+        Some((&first, rest)) => {
+            if rest.is_empty() { first == 0 } else { first != 0 && ends_at_first_zero(rest) }
+        }
+    }
+}
+
+/// What a system call answers: a count, or minus the number of an error.
+pub fn count_in(answer: isize) -> io::Result<usize> {
+    match usize::try_from(answer) {
+        Ok(count) => Ok(count),
+        Err(_) => {
+            // Linux's error numbers are below 4096, so they fit.
+            let number = i32::try_from(answer.wrapping_neg()).unwrap_or(i32::MAX);
+            Err(io::Error::from_raw_os_error(number))
+        }
+    }
+}
+
+/// Adds the names of these entries. `None` if an entry is malformed.
+fn add_names(mut entries: &[u8], names: &mut Vec<Name>) -> Option<()> {
+    while !entries.is_empty() {
+        let (name, rest) = first_entry(entries)?;
+        if name != b"." && name != b".." {
+            names.push(name.to_vec());
+        }
+        entries = rest;
+    }
+    Some(())
+}
+
+/// The name of the first entry, and the entries after it.
+fn first_entry(entries: &[u8]) -> Option<(&[u8], &[u8])> {
+    let size = u16::from_le_bytes([*entries.get(SIZE_OFFSET)?, *entries.get(SIZE_OFFSET + 1)?]);
+    let text = entries.get(NAME_OFFSET..size as usize)?;
+    let end = text.iter().position(|&byte| byte == 0)?;
+    Some((text.get(..end)?, entries.get(size as usize..)?))
+}

@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.renamer.crate.proofs.Names use
+    absent_after, absent_next, at_map, distinct_if, same_equal
+
+-- Small facts about the specification. checks/facts.sh checks them without the planner.
+pub mod Facts
+-- Lemmas about names and about positions in lists.
+pub mod Names
+-- What it means that a request has no problem, and what follows from that.
+pub mod Requests
+-- What holds of the path of a walk, and why a walk ends.
+pub mod Paths
+-- What it means that steps run well: every line of the contract about the steps, in one place.
+pub mod Runs
+-- The folder on the way, as a function of which requests are done.
+pub mod Spots
+-- Why the target of a request is free when it runs, and why the steps for a whole walk run.
+pub mod Emits
+pub mod WalkSteps
+-- The answers to goals: about the checks, the walks, their order, and about `plan` itself.
+pub mod Refusals
+pub mod Walks
+pub mod Order
+pub mod Plan
+
+-- This tries every goal that has no answer of its own.
+pub ruleset default_tactic =
+    (auto, at_bound, same_equal, absent_after, absent_next, at_map, distinct_if)

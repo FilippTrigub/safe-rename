@@ -1,7 +1,7 @@
 # Safe bulk renamer: a proved planner and a thin command-line tool
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in review
 
 ## Goal
 
@@ -186,17 +186,17 @@ execute(folder_handle, steps):               // the only caller of renameat2
 
 A good test here checks what happens to files, not how the planner works inside. There are two seams, plus checks on the specification:
 
-- **The planner's public function.** The proof covers every input. Examples run through `main`: simple rename, chain, swap, three-way cycle, self-rename, and each kind of refusal. Each refusal example breaks exactly one rule.
+- **The planner's public function.** The proof covers every input. Examples run through `main`: simple rename, chain, swap, three-way cycle, self-rename, and each kind of refusal. Each refusal example breaks exactly one rule, but for the one that shows which of two bad requests is reported.
 - **The built tool on real files,** in freshly created scratch folders only. Tests cover the same examples; names with a leading dash, newline, tab or space, a 255-byte name, and a file called `--apply`; a file created at a target after planning; and a dry run that changes nothing. An `strace` check confirms one no-overwrite rename per step.
 - **The specification itself.** About ten tiny facts, mostly negative, such as "renaming onto an existing name fails". The proof takes the specification on trust, so nothing else checks it.
-- **Planted bugs,** on a copy of the crate and run on demand. They include skipping the temporary name, always refusing, and treating a walk that re-enters the middle of its path as a cycle.
+- **Planted bugs,** on a copy of the crate and run on demand. They include skipping the temporary name, always refusing, and a walk that ignores requests that are already done.
 - **The Python checker** simulates a plan and checks promises 1 to 3. It is not a second planner. It first runs on a throwaway sketch of the algorithm, over every case up to about four files and four requests, before proof work starts. Later it runs on the real tool.
 
 `rattle-run` neither proves nor runs `#[test]` functions: we confirmed that a false assertion in one did not fail the build. That is why the examples live in `main`.
 
 ## References
 
-- `renamer/GOAL.md`: the original goal. The decisions here extend it, and it still needs updating to match.
+- `renamer/GOAL.md`: the original goal. The decisions here extend it, and it has been updated to match.
 - Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: `rattle/docs/GUIDE.md`, `rattle/docs/REFERENCE.md` and `skills/rattle/SKILL.md` in `github.com/anthropics/rattle`.
 
 ## Further Notes
@@ -205,3 +205,103 @@ A good test here checks what happens to files, not how the planner works inside.
 - **Later changes** to the specification or contract stop the work until the owner has seen the difference.
 - Because candidates are random, a dry run and the following `--apply` run show different temporary names. The steps are otherwise the same if the folder has not changed.
 - If a proof can't be finished, say which goal is open. Never weaken the contract, add an assumption or allow an axiom to get a pass.
+
+## Comments
+
+### 2026-12-22: Kickoff
+
+Work happens on the phase branch `prd/safe-bulk-renamer`. Each issue gets its own branch `issue/<NN>-<slug>`, merged into the phase branch with `--no-ff` once its checks pass. The owner merges the phase branch into `main`.
+
+The issues are built one at a time, in number order:
+
+| Issue | Blocked by |
+|---|---|
+| 01 Specification and contract | none |
+| 02 Algorithm check | none |
+| 03 Planner with examples | 02 |
+| 04 Prove the refusals | 01, 03 |
+| 05 Prove the chain walk | 01, 03 |
+| 06 Prove the whole plan | 04, 05 |
+| 07 Planted bugs | 06 |
+| 08 Dry-run tool | 07 |
+| 09 Apply renames | 08 |
+
+Issue 01 stays `in review` after its merge until the owner approves the specification. Issues 02 and 03 go on meanwhile, and 04 waits for the approval.
+
+### 2026-12-22: Decisions after issues 01 to 03
+
+The owner left these to the agent; the reasons are in the comments of issues 01, 02 and 07.
+
+- The contract has two lines more than this PRD lists: `every_request_met` and `no_reason_to_refuse`.
+- `walk` treats a request that is already done as a free end. The pseudocode above leaves that out.
+- One planted bug is replaced, because it could never happen.
+
+### 2026-12-22: All nine issues are merged into the phase branch
+
+| Issue | Merge | What it added |
+|---|---|---|
+| 01 | `0039cca` | The specification, the contract of `plan`, and 15 proved facts about them |
+| 02 | `b98e180` | `check_plan.py`; the algorithm held on 53 million small cases |
+| 03 | `cfe1bc9` | The planner and 26 examples |
+| 04 | `4ae0805` | Proof of the refusals |
+| 05 | `90c7f2e` | Proof of the chain walk |
+| 06 | `5abdc9b` | Proof of the whole plan |
+| 07 | `b4edbe0` | 16 planted bugs, all caught |
+| 08 | `f61e787` | The tool, with a dry run |
+| 09 | `5a999f1` | `--apply` |
+
+All checks pass on the merged branch: `./rattle --proved renamer`, with no axioms, and every script in `renamer/checks/`. Next come a code review and its fixes.
+
+Known gaps:
+
+- The contract does not say in which order reasons are reported. Only the code of `plan` puts folder problems first and the temporary name last. "First bad request" is proved, but in the contract of the inner `first_problem`.
+- The contract would allow a file mapped to its own name to take a detour. Examples and tests show that the planner makes no step for it.
+- The contract would also allow three more things that the planner doesn't do: a temporary name that is not one of the candidates, the steps of a cycle mixed with others, and a needless detour of a requested file through a temporary name.
+- Three refusals (a repeated name in the folder list, an invalid existing name, no free temporary name) can't be provoked with real files. The planner's examples cover them, but nothing tests the text that the tool prints for them.
+- Not tested: a kill or a power cut during a run, network file systems, and a file system that really lacks the no-overwrite flag. That last error is simulated.
+
+### 2026-12-22: Code review done, ready for the owner
+
+The review of `main...HEAD` found nothing critical and no way for the tool itself to overwrite or lose a file. Every finding that keeps to this plan is fixed (`fe8ad4e` to `cb8ef6a`). The main ones were in the text after a stop: it is now true even if an error arrives after the rename took place, and it no longer leads the user to a plain `mv`.
+
+Open, for the owner to decide:
+
+- **S1, S2:** the proved code changes lists in place, against a general style rule, and has five similar scans. Recommended: leave it, since a change reopens finished proofs.
+- **`rattle`:** its memory limit allows the same amount again in swap, and its container can write the whole repository.
+- **`setup.sh`:** its Debian base images are not pinned by digest. The compiler comes from an unofficial build, whose library proofs are taken on trust.
+
+## Proof
+
+Run on `cb8ef6a`, 2026-12-22. Open rows come first.
+
+| Claim | Result | Evidence |
+|---|---|---|
+| A kill or power cut during a run | **Not tested** | Out of scope above |
+| Network file systems, and one that lacks the no-overwrite flag | **Not tested** | Both errors are only simulated. On an SMB share, a "permission denied" might arrive after a rename took place, and the report would then be wrong |
+| The printed text for `DuplicateExisting`, `InvalidExisting` and `NoFreeTemporary` | **Not tested** | Real folders don't lead to them. The planner's examples cover the refusals themselves |
+| All five promises hold for every input, with no axioms | Passed | `./rattle --proved renamer`, exit 0; `proofs.sh` |
+| The specification means what it says | Passed | `facts.sh`: 15 facts, and one fails when a taken target is ignored |
+| Planted bugs make the proof fail | Passed | `planted_bugs.py`: 16 of 16 caught, 2 harmless changes let through |
+| The planner's examples | Passed | `examples.sh`: 26 of 26 |
+| The plan checker rejects bad plans | Passed | `check_plan.py`: 20 tests |
+| Without `--apply` nothing changes | Passed | `dry_run.py`: 41 tests on real files |
+| `--apply` gives the right folder, never overwrites, and stops with a true report | Passed | `apply.py`: 36 tests, with 2,000 random batches and a foreign file at each of 17 steps |
+| One no-overwrite rename per step, and no other | Passed | `trace.py`, with strace |
+| A single place in the code renames | Passed | `one_rename.py`: 4 tests |
+
+A three-way cycle, run by hand in a fresh scratch folder, where each file held its old name:
+
+```
+Plan with 4 steps:
+1. "a" -> "renamer-tmp-8998170709983eee"
+2. "c" -> "a"
+3. "b" -> "c"
+4. "renamer-tmp-8998170709983eee" -> "b"
+Step 1 of 4: "a" -> "renamer-tmp-8998170709983eee"
+Step 2 of 4: "c" -> "a"
+Step 3 of 4: "b" -> "c"
+Step 4 of 4: "renamer-tmp-8998170709983eee" -> "b"
+Done: 4 renames.
+```
+
+Afterwards `a` held "was c", `b` held "was a" and `c` held "was b".

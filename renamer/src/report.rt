@@ -1,0 +1,264 @@
+//! What the tool prints about a batch.
+//!
+//! Names are quoted, and each byte is escaped that is a quote, a backslash or not printable ASCII.
+//! So a name can't disturb the terminal, and different names never look the same.
+
+use crate::model::{Name, Refusal, Request, Step};
+use crate::temporary::is_leftover;
+use std::io;
+
+// Linux's error numbers. The last two are for a flag or a call that it doesn't support.
+const NOT_PERMITTED: i32 = 1;
+const ACCESS_DENIED: i32 = 13;
+const FILE_EXISTS: i32 = 17;
+const INVALID_ARGUMENT: i32 = 22;
+const NO_SUCH_CALL: i32 = 38;
+
+const NOT_SUPPORTED: &str = "Linux or the file system can't rename here without the risk of \
+overwriting a file, and this tool never takes that risk.\n";
+
+const BY_HAND: &str = "\
+To finish, carry out each step that is not done, in this order, as a command of its own:
+  renamer --apply FOLDER FROM TO
+It refuses a name that is taken, while a plain mv would overwrite that file. If a command is
+refused, clear up the reason before you go on. Splitting the batch is safe here, because the steps
+are already in a safe order. Don't run the same whole command again: it would start from the names
+as they are now.
+The quotes around the names above are not shell quotes. In bash, write $'...' around what is
+between them.
+";
+
+/// Why the tool stops before it has run all steps.
+#[derive(Drop)]
+pub struct Stop {
+    /// How many steps are done.
+    pub done: usize,
+    pub trouble: Trouble,
+}
+
+#[derive(Drop)]
+pub enum Trouble {
+    /// The next step could not be printed, so it was not tried.
+    Print(String),
+    /// The next step was tried and failed.
+    Rename(io::Error),
+}
+
+pub fn quoted(name: &[u8]) -> String {
+    format!("\"{}\"", name.escape_ascii())
+}
+
+fn renaming(from: &[u8], to: &[u8]) -> String {
+    format!("{} -> {}", quoted(from), quoted(to))
+}
+
+/// The numbered steps, each on its own line.
+pub fn plan_text(steps: &[Step]) -> String {
+    if steps.is_empty() {
+        return String::from("Nothing to do: every file already has the requested name.\n");
+    }
+    let mut text = match steps.len() {
+        1 => String::from("Plan with 1 step:\n"),
+        count => format!("Plan with {count} steps:\n"),
+    };
+    for (step, number) in steps.iter().zip(1usize..) {
+        text.push_str(&format!("{number}. {}\n", renaming(&step.from, &step.to)));
+    }
+    text
+}
+
+/// What the tool says before it runs the step at this position.
+pub fn step_text(steps: &[Step], at: usize, step: &Step) -> String {
+    let number = at.saturating_add(1);
+    format!("Step {number} of {}: {}\n", steps.len(), renaming(&step.from, &step.to))
+}
+
+/// What the tool says after all of the steps.
+pub fn done_text(steps: &[Step]) -> String {
+    match steps.len() {
+        1 => String::from("Done: 1 rename.\n"),
+        count => format!("Done: {count} renames.\n"),
+    }
+}
+
+/// What the tool says on standard error if all steps are done, but `done_text` can't be printed.
+pub fn unsaid_text(steps: &[Step], problem: &str) -> String {
+    match steps.len() {
+        1 => format!("Error: the only step is done, but {problem}\n"),
+        count => format!("Error: all {count} steps are done, but {problem}\n"),
+    }
+}
+
+/// Why the tool stopped, which steps are done and which are not, and what the user can do.
+pub fn stop_text(steps: &[Step], stop: &Stop) -> String {
+    let done = stop.done;
+    let next = done.saturating_add(1);
+    let of = format!("step {next} of {}", steps.len());
+    let mut text = String::new();
+    // The position of the first step that was not tried.
+    let mut untried = done;
+    let mut unsure = false;
+    match &stop.trouble {
+        Trouble::Print(problem) => {
+            text.push_str(&format!("Error: stopped before {of}: {problem}\n"));
+            text.push_str(&section_text("Done", steps, 0, done));
+        }
+        Trouble::Rename(error) => {
+            let step = steps.get(done).expect("the step that failed exists");
+            let what = renaming(&step.from, &step.to);
+            text.push_str(&format!("Error: {of} failed: {what}: {error}\n"));
+            if let Some(INVALID_ARGUMENT | NO_SUCH_CALL) = error.raw_os_error() {
+                text.push_str(NOT_SUPPORTED);
+            }
+            text.push_str(&section_text("Done", steps, 0, done));
+            text.push_str(&section_text("Failed", steps, done, next));
+            untried = next;
+            unsure = may_be_done(error);
+        }
+    }
+    text.push_str(&section_text("Not started", steps, untried, steps.len()));
+    if unsure {
+        text.push_str(&unsure_text(steps, done));
+    } else if done == 0 {
+        text.push_str("Nothing has been renamed.\n");
+        return text;
+    } else {
+        text.push_str(&stranded_text("The tool", stranded(steps, done)));
+    }
+    text.push_str(BY_HAND);
+    text
+}
+
+/// Whether the rename may have taken place although it failed with this error.
+///
+/// Linux decides on the errors listed here before it renames. Any other may come afterwards: from a
+/// network file system that lost the answer, or from a disk that failed. Even a missing file may
+/// mean that a second try found the first one done, and a file system may turn read-only halfway.
+/// An error without a number is the tool's own, from before it asked Linux.
+fn may_be_done(error: &io::Error) -> bool {
+    match error.raw_os_error() {
+        None => false,
+        Some(NOT_PERMITTED | ACCESS_DENIED | FILE_EXISTS | INVALID_ARGUMENT | NO_SUCH_CALL) => false,
+        Some(_) => true,
+    }
+}
+
+/// What the tool says if the step at this position failed, but may have been done.
+fn unsure_text(steps: &[Step], at: usize) -> String {
+    let step = steps.get(at).expect("the step that failed exists");
+    let number = at.saturating_add(1);
+    let mut text = format!(
+        "Step {number} may have been done in spite of the error. Look for its file under both names:\n\
+         {} and {}.\n",
+        quoted(&step.from),
+        quoted(&step.to)
+    );
+    let (before, after) = (stranded(steps, at), stranded(steps, number));
+    // No step ends one cycle and starts another. So if both are there, they are the same file.
+    let left = match (before.is_some(), after.is_some()) {
+        (true, false) => stranded_text(&format!("If step {number} was not done, the tool"), before),
+        (false, true) => stranded_text(&format!("If step {number} was done, the tool"), after),
+        _ => stranded_text("The tool", before),
+    };
+    text.push_str(&left);
+    text
+}
+
+/// Which file the tool left under a temporary name, or nothing if there is none. It says only what
+/// the tool did, since another program may have moved the file away.
+fn stranded_text(start: &str, file: Option<(&Step, &Step)>) -> String {
+    match file {
+        None => String::new(),
+        Some((first, last)) => format!(
+            "{start} left one file under a temporary name: {}. It was {}, and should be {}.\n",
+            quoted(&first.to),
+            quoted(&first.from),
+            quoted(&last.to)
+        ),
+    }
+}
+
+/// The steps from one position up to another, with their numbers in the plan.
+fn section_text(title: &str, steps: &[Step], start: usize, end: usize) -> String {
+    let mut text = String::new();
+    for (step, at) in steps.iter().zip(0usize..) {
+        if start <= at && at < end {
+            let number = at.saturating_add(1);
+            text.push_str(&format!("  {number}. {}\n", renaming(&step.from, &step.to)));
+        }
+    }
+    if text.is_empty() { format!("{title}: none\n") } else { format!("{title}:\n{text}") }
+}
+
+/// If a file is under a temporary name after this many steps: the step that put it there, and the
+/// step that would give it its new name.
+///
+/// Only a file under a temporary name moves twice. So it is there if a step that is not done takes
+/// a file from a name, and the last step so far that used this name put a file there. An earlier
+/// one is not enough, because cycles use the same temporary name, one after the other.
+fn stranded(steps: &[Step], done: usize) -> Option<(&Step, &Step)> {
+    let (before, after) = steps.split_at_checked(done)?;
+    for last in after {
+        let used = before.iter().rev().find(|step| step.from == last.from || step.to == last.from);
+        if let Some(first) = used {
+            if first.to == last.from {
+                return Some((first, last));
+            }
+        }
+    }
+    None
+}
+
+/// The names that an earlier run may have left behind, or nothing if there are none.
+pub fn leftovers_text(names: &[Name]) -> String {
+    let mut text = String::new();
+    for name in names {
+        if is_leftover(name) {
+            text.push_str(&format!("  {}\n", quoted(name)));
+        }
+    }
+    if text.is_empty() {
+        return text;
+    }
+    format!("Note: an earlier run that was interrupted may have left these temporary names:\n{text}")
+}
+
+/// Why the planner refuses, in plain words. Requests are counted from 1.
+pub fn refusal_text(why: &Refusal, names: &[Name], requests: &[Request]) -> String {
+    let ask = |at: &usize| {
+        let request = &requests.get(*at).expect("the planner names a request that exists");
+        format!("request {} ({})", at.saturating_add(1), renaming(&request.from, &request.to))
+    };
+    let name = |at: &usize| quoted(names.get(*at).expect("the planner names a file that exists"));
+    let reason = match why {
+        Refusal::DuplicateExisting { first, second: _ } => format!(
+            "the folder lists {} twice. Another program may be changing it. Try again.",
+            name(first)
+        ),
+        Refusal::InvalidExisting { at } => {
+            format!("the folder lists {}, which is not a valid name.", name(at))
+        }
+        Refusal::InvalidRequest { at } => format!(
+            "{} has an invalid name. A name has 1 to 255 bytes and no slash, and is not \".\" or \"..\".",
+            ask(at)
+        ),
+        Refusal::SourceMissing { at } => {
+            format!("{} renames a file that is not in the folder.", ask(at))
+        }
+        Refusal::SourceTwice { at, other } => {
+            format!("{} and {} rename the same file.", ask(at), ask(other))
+        }
+        Refusal::TargetTwice { at, other } => {
+            format!("{} and {} ask for the same new name.", ask(at), ask(other))
+        }
+        Refusal::TargetTaken { at, holder } => format!(
+            "{} would overwrite {}, which is in the folder and is not being renamed.",
+            ask(at),
+            name(holder)
+        ),
+        Refusal::NoFreeTemporary => {
+            String::from("none of the random temporary names is free. Try again.")
+        }
+    };
+    format!("Refused: {reason}\nNothing has been renamed.\n")
+}
