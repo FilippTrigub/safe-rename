@@ -134,7 +134,8 @@ fn answer(batch: &Batch) -> Result<ExitCode, String> {
 /// Prints the whole plan, and then runs it.
 #[unconfined]
 fn apply(folder: &Folder, steps: &[Step]) -> Result<ExitCode, String> {
-    print(&plan_text(steps))?;
+    print(&plan_text(steps))
+        .map_err(|problem| format!("{problem}. Nothing has been renamed."))?;
     if steps.is_empty() {
         return Ok(ExitCode::SUCCESS);
     }

@@ -90,7 +90,10 @@ renamer [--apply] FOLDER FROM TO [FROM TO]...
 - prints the plan by default, and renames only when given `--apply`
 - uses Linux's no-overwrite rename (`renameat2` with `RENAME_NOREPLACE`), so a
   file that appears in the meantime is not overwritten
-- stops at the first error and reports which steps were done
+- prints the whole plan first, and then each step before it runs. If it can't
+  print, it renames nothing more
+- stops at the first error, without trying again. It reports which steps are
+  done and which are not, and names a file that is left under a temporary name
 
 Arguments go by position. `--apply` counts only as the first argument, and
 everything after the folder is a name, taken as raw bytes. An odd number of names
@@ -124,6 +127,6 @@ is refused.
       skipping the temporary name or always refusing
 
 **Phase 2**
-- [ ] the tool passes the same examples on real files in a scratch folder
+- [x] the tool passes the same examples on real files in a scratch folder
 - [x] without `--apply`, it changes nothing
-- [ ] an existing file is never overwritten, even one created after planning
+- [x] an existing file is never overwritten, even one created after planning

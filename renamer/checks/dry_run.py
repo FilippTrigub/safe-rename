@@ -20,6 +20,7 @@ import errno
 import itertools
 import os
 import re
+import resource
 import shutil
 import signal
 import stat
@@ -109,6 +110,8 @@ def start(*arguments, answers=None, closed=(), **options):
     def prepare():
         for descriptor in closed:
             os.close(descriptor)
+        # A limit of 1 turns off core dumps, even if a program collects them. They take long.
+        resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
         limit_calls(answers or {}, may_rename=apply)
 
     streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, **options}

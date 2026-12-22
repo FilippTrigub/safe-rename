@@ -10,7 +10,10 @@ use std::os::linux;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-ghost { from Rattle.std.specs.System.Linux use ends_at_first_zero as text_ends, is_string as is_linux_string };
+ghost {
+    from Rattle.std.specs.System.Linux use
+        ends_at_first_zero as text_ends, is_string as is_linux_string
+};
 
 /// Makes `open` fail for anything but a folder. Without it, opening a pipe would wait forever.
 const O_DIRECTORY: i32 = 0o200000;

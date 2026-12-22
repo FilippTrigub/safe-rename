@@ -368,25 +368,31 @@ class RandomBatches(ApplyTest):
                 and len(set(sources)) == len(sources) and len(set(targets)) == len(targets)
                 and not set(targets) & (set(names) - set(sources)))
 
+    def run_batch(self, names, requests):
+        """Runs one, and returns whether it was refused, and whether the plan had a cycle. `apply`
+        compares the folder with what the requests ask for, and check_plan.py judges the plan that
+        the tool printed. A refused batch must change nothing."""
+        self.setUp()
+        self.make(*names)
+        if self.is_safe(names, requests):
+            return False, any(TEMPORARY.fullmatch(new) for _, new in self.apply(requests))
+        before = snapshot(self.folder)
+        code, output, error = run("--apply", self.folder, *itertools.chain(*requests))
+        self.assertEqual((code, output, error[:9]), (REFUSED, b"", b"Refused: "))
+        self.assertEqual(snapshot(self.folder), before)
+        return True, False
+
     def test_random_batches(self):
-        """`apply` compares the folder with what the requests ask for, and check_plan.py judges the
-        plan that the tool printed. A refused batch must change nothing."""
         source = random.Random(SEED)
         cycles = refusals = 0
         for number in range(RANDOM_BATCHES):
             names, requests = self.batch(source)
-            with self.subTest(seed=SEED, number=number, names=names, requests=requests):
-                self.setUp()
-                self.make(*names)
-                if self.is_safe(names, requests):
-                    steps = self.apply(requests)
-                    cycles += any(TEMPORARY.fullmatch(new) for _, new in steps)
-                    continue
-                refusals += 1
-                before = snapshot(self.folder)
-                code, output, error = run("--apply", self.folder, *itertools.chain(*requests))
-                self.assertEqual((code, output, error[:9]), (REFUSED, b"", b"Refused: "))
-                self.assertEqual(snapshot(self.folder), before)
+            try:
+                refused, cycle = self.run_batch(names, requests)
+            except (AssertionError, ValueError) as problem:
+                self.fail(f"seed {SEED}, batch {number}: files {names}, requests {requests}: {problem}")
+            refusals += refused
+            cycles += cycle
         self.assertGreater(min(cycles, refusals), RANDOM_BATCHES // 10, (cycles, refusals))
 
 
@@ -554,14 +560,14 @@ class LostOutput(StopTest):
                         self.assertEqual(files_in(self.folder),
                                          renamed(before, paused.steps[:number - 1]))
 
-    def assert_nothing_renamed(self, problem, notes="", **options):
+    def assert_nothing_renamed(self, problem, **options):
         before = snapshot(self.folder)
         code, output, error = run("--apply", self.folder, A, B, B, A, **options)
         self.assertEqual(snapshot(self.folder), before)
         self.assertFalse(output)
         self.assertEqual(code, FAILED)
         if error is not None and 2 not in options.get("closed", ()):
-            self.assertEqual(error.decode(), f"{notes}Error: {problem}\n")
+            self.assertEqual(error.decode(), f"Error: {problem}. Nothing has been renamed.\n")
 
     def test_plan_that_can_not_be_written(self):
         self.make(A, B)
