@@ -1,0 +1,253 @@
+-- Lemmas about the path of a walk: a list of requests, each blocked by the next.
+
+from Rattle.renamer.specs use At
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, Option, Some, [], cond, eqb, false, inl, inr, length, refl, true, ℕ,
+    ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_bound, at_end, at_front, at_set, at_set_other, at_set_same, has_some, same_or_not
+from native.List use get_elem?-eq-get_or, get_or, length-append, set
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- THE PARTS OF THE INVARIANT OF `walk`. Its contract spells them out.
+
+-- Each request on the path is blocked by the next.
+abbrev pub EachBlocksNext : List (Option ℕ) → List ℕ → Type 0
+EachBlocksNext blocked_by path =
+    (i j next : ℕ) → At path i j → At path (i + 1) next → At blocked_by j (Some next)
+
+-- No request is on the path twice.
+abbrev pub NoRepeats : List ℕ → Type 0
+NoRepeats path = (i k j : ℕ) → At path i j → At path k j → i ≡ k
+
+-- No request on the path is done.
+abbrev pub NoneDone : List Bool → List ℕ → Type 0
+NoneDone done path = (i j : ℕ) → At path i j → At done j false
+
+-- Every request blocks at most one other.
+abbrev pub BlocksAtMostOne : List (Option ℕ) → Type 0
+BlocksAtMostOne blocked_by =
+    (i k j : ℕ) → At blocked_by i (Some j) → At blocked_by k (Some j) → i ≡ k
+
+-- What `walk` knows of its path so far. It goes from `start` to `last`.
+abbrev pub PathSoFar : List (Option ℕ) → List Bool → ℕ → List ℕ → ℕ → Type 0
+PathSoFar blocked_by done start path last =
+    At path 0 start ×
+      ((i : ℕ) → i + 1 ≡ length path → At path i last) ×
+      ((i j : ℕ) → At path i j → j < length blocked_by) ×
+      EachBlocksNext blocked_by path × NoRepeats path × NoneDone done path
+
+-- What holds of every request on the path holds of the last one.
+pub last_request : (path : List ℕ) (limit start last : ℕ) → At path 0 start →
+    ((i : ℕ) → i + 1 ≡ length path → At path i last) →
+    ((i j : ℕ) → At path i j → j < limit) → last < limit
+last_request [] limit start last begins ends all = absurd grind_qf
+last_request (first ∷ rest) limit start last begins ends all =
+    all (length rest) last (ends (length rest) omega)
+
+-- ONE MORE REQUEST AT THE END
+
+-- What stands in a list after one more item was added.
+pub at_extended : {A : Type 0} (list : List A) (new item : A) (i : ℕ) →
+    At (list ++ [ new ]) i item →
+    ((i < length list) × At list i item) ⊎ ((i ≡ length list) × (new ≡ item))
+at_extended list new item i there =
+    let inside : i < length list + 1 =
+        omega (at_bound (list ++ [ new ]) i there, length-append list [ new ]) in
+    let cases : (i < length list) ⊎ (i ≡ length list) = omega inside in
+    elim cases [
+        inl before ↦ inl (before, sym (at_front list [ new ] i before) ∙ there)
+      | inr here ↦
+          let last : At (list ++ [ new ]) i new =
+              subst (λ k. At (list ++ [ new ]) k new) (sym here) (at_end list new) in
+          inr (here, grind_qf only (last, there)) ]
+
+-- What holds of every item and of the new one, each with its position, holds in the longer list.
+pub each_extended : {A : Type 0} (P : ℕ → A → Type 0) (list : List A) (new : A) →
+    ((i : ℕ) (item : A) → At list i item → P i item) → P (length list) new →
+    (i : ℕ) (item : A) → At (list ++ [ new ]) i item → P i item
+each_extended P list new all this i item there = elim (at_extended list new item i there) [
+    inl (_, old) ↦ all i item old
+  | inr (here, is) ↦ subst (λ k. P k item) (sym here) (subst (P (length list)) is this) ]
+
+pub blocks_next_extended : (blocked_by : List (Option ℕ)) (path : List ℕ) (last new : ℕ) →
+    EachBlocksNext blocked_by path →
+    ((i : ℕ) → i + 1 ≡ length path → At path i last) → At blocked_by last (Some new) →
+    EachBlocksNext blocked_by (path ++ [ new ])
+blocks_next_extended blocked_by path last new each ends blocked i j next one two =
+    elim (at_extended path new next (i + 1) two) [
+        inl (inside, second) ↦ elim (at_extended path new j i one) [
+            inl (_, first) ↦ each i j next first second
+          | inr (here, _) ↦ absurd (omega (inside, here)) ]
+      | inr (end, is) ↦ elim (at_extended path new j i one) [
+            inl (_, first) ↦
+              let same : last ≡ j = grind_qf only (ends i end, first) in
+              subst (λ n. At blocked_by j (Some n)) is
+                (subst (λ n. At blocked_by n (Some new)) same blocked)
+          | inr (here, _) ↦ absurd (omega (end, here)) ] ]
+
+-- The blocker of the last request is not on the path yet, unless it is the start.
+pub blocker_is_new : (blocked_by : List (Option ℕ)) (path : List ℕ) (start last new : ℕ) →
+    BlocksAtMostOne blocked_by → EachBlocksNext blocked_by path → NoRepeats path →
+    At path 0 start → ((i : ℕ) → i + 1 ≡ length path → At path i last) →
+    At blocked_by last (Some new) → new ≢ start →
+    (i : ℕ) → At path i new → ⊥
+blocker_is_new _ path start last new once each single begins ends blocked other zero there =
+    other (grind_qf only (begins, there))
+blocker_is_new _ path start last new once each single begins ends blocked other (suc i) there =
+    let inside : suc i < length path = at_bound path (suc i) there in
+    let (before, first) = has_some path i (omega inside) in
+    let next : At path (i + 1) new = subst (λ k. At path k new) omega there in
+    let same : before ≡ last = once before last new (each i before new first next) blocked in
+    let (end, is) = the_end (length path) (omega inside) in
+    let where_last : i ≡ end =
+        single i end last (subst (At path i) same first) (ends end is) in
+    omega (inside, where_last, is)
+  where
+    the_end : (n : ℕ) → 0 < n → (end : ℕ) × (end + 1 ≡ n)
+    the_end zero some = absurd (omega some)
+    the_end (suc n) some = (n, omega)
+
+pub no_repeats_extended : (path : List ℕ) (new : ℕ) →
+    NoRepeats path → ((i : ℕ) → At path i new → ⊥) → NoRepeats (path ++ [ new ])
+no_repeats_extended path new single absent i k j one two =
+    elim (at_extended path new j i one) [
+        inl (_, first) ↦ elim (at_extended path new j k two) [
+            inl (_, second) ↦ single i k j first second
+          | inr (_, is) ↦ absurd (absent i (subst (At path i) (sym is) first)) ]
+      | inr (here, is) ↦ elim (at_extended path new j k two) [
+            inl (_, second) ↦ absurd (absent k (subst (At path k) (sym is) second))
+          | inr (there, _) ↦ here ∙ sym there ] ]
+
+-- One step of the walk, to a blocker that is neither done nor the start.
+pub one_further : (blocked_by : List (Option ℕ)) (done : List Bool) (start last new : ℕ)
+    (path : List ℕ) →
+    BlocksAtMostOne blocked_by → PathSoFar blocked_by done start path last →
+    At blocked_by last (Some new) → new < length blocked_by → At done new false → new ≢ start →
+    PathSoFar blocked_by done start (path ++ [ new ]) new
+one_further blocked_by done start last new path once (begins, ends, exist, each, single, fresh)
+    blocked exists undone other =
+    (at_front path [ new ] 0 (at_bound path 0 begins) ∙ begins,
+      (λ i end. subst (λ k. At (path ++ [ new ]) k new)
+        (omega (end, length-append path [ new ])) (at_end path new)),
+      each_extended (λ _ j. j < length blocked_by) path new exist exists,
+      blocks_next_extended blocked_by path last new each ends blocked,
+      no_repeats_extended path new single
+        (blocker_is_new blocked_by path start last new once each single begins ends blocked other),
+      each_extended (λ _ j. At done j false) path new fresh undone)
+
+-- A PATH IS NO LONGER THAN THE NUMBER OF REQUESTS
+
+-- `f` without its value at `count`. Where `f` gives `limit`, it gives that value instead.
+abbrev squeeze : (limit count : ℕ) (f : ℕ → ℕ) → ℕ → ℕ
+squeeze limit count f i = cond (eqb (f i) limit) (f count) (f i)
+
+-- If `f` gives `count` different numbers below `limit`, then `count` is at most `limit`.
+pigeonhole : (limit count : ℕ) (f : ℕ → ℕ) →
+    ((i : ℕ) → i < count → f i < limit) →
+    ((i k : ℕ) → i < count → k < count → f i ≡ f k → i ≡ k) → count ≤ limit
+pigeonhole _ zero f below differ = omega
+pigeonhole zero (suc count) f below differ = absurd (omega (below 0 omega))
+pigeonhole (suc limit) (suc count) f below differ =
+    omega (pigeonhole limit count (squeeze limit count f)
+      (λ i less. grind_qf (below i omega, below count omega, differ i count omega omega))
+      (λ i k one two same. grind_qf (same, differ i k omega omega, differ i count omega omega,
+        differ k count omega omega)))
+
+-- A list of different numbers below `limit` has at most `limit` of them.
+pub at_most : (path : List ℕ) (limit : ℕ) →
+    ((i j : ℕ) → At path i j → j < limit) → NoRepeats path → length path ≤ limit
+at_most path limit below single =
+    pigeonhole limit (length path) (λ i. get_or path i 0)
+      (λ i less. below i (get_or path i 0) (get_elem?-eq-get_or path 0 less))
+      (λ i k one two same. single i k (get_or path k 0)
+        (get_elem?-eq-get_or path 0 one ∙ ap Some same) (get_elem?-eq-get_or path 0 two))
+
+-- So a walk ends: each step brings the path closer to its greatest length.
+pub gets_closer : (blocked_by : List (Option ℕ)) (done : List Bool) (start new : ℕ)
+    (path : List ℕ) → PathSoFar blocked_by done start (path ++ [ new ]) new →
+    length blocked_by - length (path ++ [ new ]) < length blocked_by - length path
+gets_closer blocked_by done start new path (_, _, exist, _, single, _) =
+    omega (at_most (path ++ [ new ]) (length blocked_by) exist single, length-append path [ new ])
+
+-- WALKS FROM DIFFERENT STARTS
+
+-- Take two walks over the same requests. If neither start is on the other path, then no request
+-- is on both. It does not matter which requests were done, or how the walks end.
+pub walks_never_meet : (blocked_by : List (Option ℕ)) (one other : List ℕ) (start start' : ℕ) →
+    BlocksAtMostOne blocked_by →
+    At one 0 start → EachBlocksNext blocked_by one →
+    At other 0 start' → EachBlocksNext blocked_by other →
+    ((k : ℕ) → At other k start → ⊥) → ((i : ℕ) → At one i start' → ⊥) →
+    (i k j : ℕ) → At one i j → At other k j → ⊥
+walks_never_meet blocked_by one other start start' once begins each begins' each' apart apart' = go
+  where
+    go : (i k j : ℕ) → At one i j → At other k j → ⊥
+    go zero k j here there =
+        apart k (subst (At other k) (grind_qf only (here, begins)) there)
+    go (suc i) zero j here there =
+        apart' (suc i) (subst (At one (suc i)) (grind_qf only (there, begins')) here)
+    go (suc i) (suc k) j here there =
+        let (before, first) = has_some one i (omega (at_bound one (suc i) here)) in
+        let (before', first') = has_some other k (omega (at_bound other (suc k) there)) in
+        let blocks = each i before j first (subst (λ n. At one n j) omega here) in
+        let blocks' = each' k before' j first' (subst (λ n. At other n j) omega there) in
+        go i k before first
+          (subst (At other k) (sym (once before before' j blocks blocks')) first')
+
+-- In the program, a walk may stop where an earlier one passed, so the walks run one after
+-- another. Walk `n` finds `done n` and returns `path n`, which has no request that was done. Then
+-- `mark` gives `done (n + 1)`. Both facts are clauses of their contracts. So no two of the walks
+-- share a request.
+pub walks_share_nothing : (done : ℕ → List Bool) (path : ℕ → List ℕ) →
+    ((n : ℕ) → NoneDone (done n) (path n)) →
+    ((n j : ℕ) → At (done n) j true ⊎ ((i : ℕ) × At (path n) i j) → At (done (n + 1)) j true) →
+    (n m : ℕ) → n < m → (i k j : ℕ) → At (path n) i j → At (path m) k j → ⊥
+walks_share_nothing done path fresh marks n m earlier i k j one two =
+    grind_qf only (stays m earlier, fresh m k j two)
+  where
+    -- A request on path `n` is done from then on.
+    stays : (later : ℕ) → n < later → At (done later) j true
+    stays zero less = absurd (omega less)
+    stays (suc later) less =
+        let cases : (n < later) ⊎ (n ≡ later) = omega less in
+        let due : At (done later) j true ⊎ ((i : ℕ) × At (path later) i j) =
+            elim cases [
+                inl before ↦ inl (stays later before)
+              | inr here ↦ inr (i, subst (λ l. At (path l) i j) here one) ] in
+        subst (λ l. At (done l) j true) omega (marks later j due)
+
+-- MARKING A PATH AS DONE
+
+-- `left` is the rest of the path, and `now` is what is done so far. The next request is marked.
+pub marks_next : (before now : List Bool) (path left : List ℕ) (next : ℕ) → next < length now →
+    ((k j : ℕ) → At (next ∷ left) k j → (i : ℕ) × At path i j) →
+    ((j : ℕ) → At before j true ⊎ ((i : ℕ) × At path i j) →
+      At now j true ⊎ ((k : ℕ) × At (next ∷ left) k j)) →
+    ((j : ℕ) → At now j true → At before j true ⊎ ((i : ℕ) × At path i j)) →
+    ((j : ℕ) → At before j true ⊎ ((i : ℕ) × At path i j) →
+      At (set now next true) j true ⊎ ((k : ℕ) × At left k j)) ×
+    ((j : ℕ) → At (set now next true) j true → At before j true ⊎ ((i : ℕ) × At path i j))
+marks_next before now path left next exists on_path covered only =
+    (λ j due. elim (covered j due) [
+          inl was ↦ inl (kept j was)
+        | inr (k, there) ↦ marked k j there ],
+      λ j is. elim (at_set now next j true is) [
+          inl (same, _) ↦
+            let (i, there) = on_path 0 next refl in inr (i, subst (At path i) (sym same) there)
+        | inr (_, was) ↦ only j was ])
+  where
+    kept : (j : ℕ) → At now j true → At (set now next true) j true
+    kept j was = elim (same_or_not j next) [
+        inl same ↦
+          subst (λ k. At (set now next true) k true) (sym same)
+            (at_set_same now next true exists)
+      | inr other ↦ at_set_other now next j true other ∙ was ]
+    marked : (k j : ℕ) → At (next ∷ left) k j →
+        At (set now next true) j true ⊎ ((k' : ℕ) × At left k' j)
+    marked zero j there =
+        inl (subst (λ n. At (set now next true) n true) (some_injective there)
+          (at_set_same now next true exists))
+    marked (suc k) j there = inr (k, there)

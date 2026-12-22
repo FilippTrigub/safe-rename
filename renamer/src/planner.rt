@@ -1,5 +1,5 @@
-//! The planner. UNFINISHED: the checks are proved, but the ordering is not, so
-//! `./rattle --proved renamer` fails. `checks/refusals.sh` checks the proved part.
+//! The planner. UNFINISHED: the checks and the walks are proved, but the steps are not, so
+//! `./rattle --proved renamer` fails. `checks/proofs.sh` checks the proved part.
 
 use crate::model::{Name, Refusal, Request, Step};
 use crate::order::{emit, walk};
@@ -246,7 +246,21 @@ fn order(requests: &[Request], temporary: &[u8]) -> Vec<Step>
 
 /// For each request, the request whose file holds its target, if any.
 #[total]
-fn blockers(requests: &[Request]) -> Vec<Option<usize>> {
+fn blockers(requests: &[Request]) -> Vec<Option<usize>>
+    ensures same_length { length result ≡ length requests.now }
+    // The source of request `j` is the target of request `i`.
+    ensures blocked {
+        (i j : ℕ) → specs.At result i (Some j) → (name : specs.Name) ×
+          specs.At (specs.targets requests.now) i name ×
+          specs.At (specs.sources requests.now) j name
+    }
+    // No request has the target of request `i` as its source.
+    ensures not_blocked {
+        (i : ℕ) (name : specs.Name) → specs.At result i None →
+          specs.At (specs.targets requests.now) i name →
+          specs.contains (specs.sources requests.now) name ≡ false
+    }
+{
     let mut blocked_by = Vec::new();
     for request in requests {
         blocked_by.push(request_from(requests, &request.to));
@@ -258,6 +272,16 @@ fn blockers(requests: &[Request]) -> Vec<Option<usize>> {
 #[total]
 fn mark(done: &mut [bool], path: &[usize])
     requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length done.old }
+    ensures same_length { length done.new ≡ length done.old }
+    // Afterwards, a request is done exactly if it was done before or is on the path.
+    ensures marks {
+        (j : ℕ) → specs.At done.old j true ⊎ ((i : ℕ) × specs.At path.now i j) →
+          specs.At done.new j true
+    }
+    ensures marks_no_other {
+        (j : ℕ) → specs.At done.new j true →
+          specs.At done.old j true ⊎ ((i : ℕ) × specs.At path.now i j)
+    }
 {
     for &i in path {
         done[i] = true;
