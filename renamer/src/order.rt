@@ -1,0 +1,75 @@
+//! The order of the renames. Requests are numbers here: positions in the request list.
+//! `blocked_by` has, for each request, the request whose file holds its target, if any.
+
+use crate::model::{Request, Step};
+
+/// Follows the blockers from `start`, and returns the requests on the way. The flag says whether
+/// the walk came back to `start`, which makes the path a cycle. Otherwise the last target is free.
+/// A blocker that is already done has moved away, so its old name is free too.
+#[total]
+pub fn walk(start: usize, blocked_by: &[Option<usize>], done: &[bool]) -> (Vec<usize>, bool)
+    requires start_exists { start < length blocked_by.now }
+    requires same_length { length done.now ≡ length blocked_by.now }
+    requires blockers_exist {
+        (i j : ℕ) → specs.At blocked_by.now i (Some j) → j < length blocked_by.now
+    }
+    // Without this, a walk could enter a cycle in the middle and never end.
+    requires blocks_at_most_one {
+        (i k j : ℕ) →
+          specs.At blocked_by.now i (Some j) → specs.At blocked_by.now k (Some j) → i ≡ k
+    }
+{
+    let mut path = Vec::new();
+    path.push(start);
+    let mut last = start;
+    'follow: loop {
+        let Some(blocker) = blocked_by[last] else {
+            return (path, false);
+        };
+        if done[blocker] {
+            return (path, false);
+        }
+        if blocker == start {
+            return (path, true);
+        }
+        path.push(blocker);
+        last = blocker;
+    }
+}
+
+/// Appends the steps for one walk. Each request on the path waits for the next one, so they run
+/// from the end backwards. In a cycle, the first file steps aside to the temporary name.
+#[total]
+pub fn emit(
+    steps: &mut Vec<Step>,
+    path: &[usize],
+    closed: bool,
+    requests: &[Request],
+    temporary: &[u8],
+)
+    requires not_empty { 0 < length path.now }
+    requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+{
+    if !closed {
+        emit_backwards(steps, path, 0, requests);
+        return;
+    }
+    let first = &requests[path[0]];
+    steps.push(Step { from: first.from.to_vec(), to: temporary.to_vec() });
+    emit_backwards(steps, path, 1, requests);
+    steps.push(Step { from: temporary.to_vec(), to: first.to.to_vec() });
+}
+
+/// Appends a step for each request on the path, from the last one back to position `stop`.
+#[total]
+fn emit_backwards(steps: &mut Vec<Step>, path: &[usize], stop: usize, requests: &[Request])
+    requires stop_exists { stop ≤ length path.now }
+    requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+{
+    let mut left = path.len();
+    while left > stop {
+        left -= 1;
+        let request = &requests[path[left]];
+        steps.push(Step { from: request.from.to_vec(), to: request.to.to_vec() });
+    }
+}

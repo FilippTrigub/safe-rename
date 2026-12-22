@@ -1,8 +1,15 @@
-//! UNFINISHED: the planner has a contract but no body yet, so this program does nothing.
+//! UNFINISHED: runs the examples of the planner. The command-line tool comes later.
 
 #![targets("x86_64-linux")]
 
+mod examples;
 mod model;
+mod order;
 mod planner;
 
-fn main() {}
+use std::process::ExitCode;
+
+#[unconfined]
+fn main() -> ExitCode {
+    if examples::all_pass() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
