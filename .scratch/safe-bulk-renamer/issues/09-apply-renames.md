@@ -1,7 +1,7 @@
 # 09 · Rename for real with --apply
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** 08
 
