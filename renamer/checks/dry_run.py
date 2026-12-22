@@ -435,6 +435,12 @@ class SystemErrors(ToolTest):
                               "can't write to standard output: No space left on device (os error 28)",
                               stdout=full)
             self.assertEqual(self.ask(self.folder, C, D, stderr=full)[0], FAILED)
+        reader, writer = os.pipe()
+        os.close(reader)
+        self.addCleanup(os.close, writer)
+        self.assert_fails([self.folder, *self.swap],
+                          "can't write to standard output: Broken pipe (os error 32)",
+                          stdout=writer)
         # The folder may then get the number of the closed stream.
         for closed in ([1], [0, 1]):
             with self.subTest(closed=closed):
