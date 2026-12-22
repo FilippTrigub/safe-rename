@@ -1,0 +1,246 @@
+//! Examples of what the planner answers, each with the full answer expected.
+
+use crate::model::{Name, Refusal, Request, Step};
+use crate::planner::plan;
+
+type Answer = Result<Vec<Step>, Refusal>;
+
+/// Runs every example, prints whether it passed, and returns whether all did.
+#[unconfined]
+pub fn all_pass() -> bool {
+    let plans = plans_pass();
+    let refusals = refusals_pass();
+    let names = invalid_names_pass();
+    plans && refusals && names
+}
+
+/// Batches that get a plan. `t` is the first candidate for the temporary name.
+#[unconfined]
+fn plans_pass() -> bool {
+    let mut all = true;
+    all &= passes("no requests", &["a"], &[], &["t"], steps(&[]));
+    all &= passes("simple rename", &["a", "x"], &[("a", "b")], &["t"], steps(&[("a", "b")]));
+    all &= passes(
+        "chain, first link first",
+        &["a", "b", "c"],
+        &[("a", "b"), ("b", "c"), ("c", "d")],
+        &["t"],
+        steps(&[("c", "d"), ("b", "c"), ("a", "b")]),
+    );
+    all &= passes(
+        "chain, last link first",
+        &["a", "b", "c"],
+        &[("c", "d"), ("b", "c"), ("a", "b")],
+        &["t"],
+        steps(&[("c", "d"), ("b", "c"), ("a", "b")]),
+    );
+    all &= passes(
+        "chain onto a request that is already done",
+        &["a", "b"],
+        &[("a", "c"), ("b", "a")],
+        &["t"],
+        steps(&[("a", "c"), ("b", "a")]),
+    );
+    all &= passes(
+        "swap",
+        &["a", "b"],
+        &[("a", "b"), ("b", "a")],
+        &["t"],
+        steps(&[("a", "t"), ("b", "a"), ("t", "b")]),
+    );
+    all &= passes(
+        "three-way cycle",
+        &["a", "b", "c"],
+        &[("a", "b"), ("b", "c"), ("c", "a")],
+        &["t"],
+        steps(&[("a", "t"), ("c", "a"), ("b", "c"), ("t", "b")]),
+    );
+    all &= passes(
+        "two cycles share the temporary name, one after the other",
+        &["a", "b", "c", "d"],
+        &[("a", "b"), ("c", "d"), ("b", "a"), ("d", "c")],
+        &["t"],
+        steps(&[("a", "t"), ("b", "a"), ("t", "b"), ("c", "t"), ("d", "c"), ("t", "d")]),
+    );
+    all &= passes("name mapped to itself", &["a"], &[("a", "a")], &["t"], steps(&[]));
+    all &= passes(
+        "candidates that are invalid, in the folder or a target are skipped",
+        &["a", "b", "x", "y"],
+        &[("a", "b"), ("b", "a"), ("x", "z")],
+        &["../t", "y", "z", "t", "u"],
+        steps(&[("a", "t"), ("b", "a"), ("t", "b"), ("x", "z")]),
+    );
+    all
+}
+
+/// Batches that are refused. Each breaks exactly one rule.
+#[unconfined]
+fn refusals_pass() -> bool {
+    let mut all = true;
+    all &= passes(
+        "DuplicateExisting: the folder list has a name twice",
+        &["x", "a", "b", "a"],
+        &[],
+        &["t"],
+        Err(Refusal::DuplicateExisting { first: 1, second: 3 }),
+    );
+    all &= passes(
+        "InvalidExisting: the folder list has an invalid name",
+        &["a", "b/c"],
+        &[],
+        &["t"],
+        Err(Refusal::InvalidExisting { at: 1 }),
+    );
+    all &= passes(
+        "InvalidRequest: ../x is not a name",
+        &["a", "b"],
+        &[("a", "c"), ("b", "../x")],
+        &["t"],
+        Err(Refusal::InvalidRequest { at: 1 }),
+    );
+    all &= passes(
+        "SourceMissing",
+        &["a"],
+        &[("a", "b"), ("c", "d")],
+        &["t"],
+        Err(Refusal::SourceMissing { at: 1 }),
+    );
+    all &= passes(
+        "SourceTwice",
+        &["a", "x"],
+        &[("x", "y"), ("a", "b"), ("a", "c")],
+        &["t"],
+        Err(Refusal::SourceTwice { at: 1, other: 2 }),
+    );
+    all &= passes(
+        "TargetTwice",
+        &["a", "b", "x"],
+        &[("x", "y"), ("a", "c"), ("b", "c")],
+        &["t"],
+        Err(Refusal::TargetTwice { at: 1, other: 2 }),
+    );
+    all &= passes(
+        "TargetTaken: the target is a file that stays",
+        &["a", "x", "b"],
+        &[("x", "y"), ("a", "b")],
+        &["t"],
+        Err(Refusal::TargetTaken { at: 1, holder: 2 }),
+    );
+    all &= passes(
+        "NoFreeTemporary: refused even without a cycle",
+        &["a", "x"],
+        &[("a", "b")],
+        &["../t", "x", "b"],
+        Err(Refusal::NoFreeTemporary),
+    );
+    all &= passes(
+        "the first bad request is reported",
+        &["a", "b"],
+        &[("a", "c"), ("x", "y"), ("b", "..")],
+        &["t"],
+        Err(Refusal::SourceMissing { at: 1 }),
+    );
+    all
+}
+
+/// Targets at the edge of what a valid name is.
+#[unconfined]
+fn invalid_names_pass() -> bool {
+    let (longest, too_long) = ("n".repeat(255), "n".repeat(256));
+    let refused = || Err(Refusal::InvalidRequest { at: 0 });
+    let mut all = true;
+    all &= passes("the empty name is invalid", &["a"], &[("a", "")], &["t"], refused());
+    all &= passes(". is invalid", &["a"], &[("a", ".")], &["t"], refused());
+    all &= passes(".. is invalid", &["a"], &[("a", "..")], &["t"], refused());
+    all &= passes("a NUL is invalid", &["a"], &[("a", "b\0")], &["t"], refused());
+    all &= passes("256 bytes are invalid", &["a"], &[("a", &too_long)], &["t"], refused());
+    all &= passes(
+        "255 bytes are valid",
+        &["a"],
+        &[("a", &longest)],
+        &["t"],
+        steps(&[("a", &longest)]),
+    );
+    all &= passes(
+        "names with a dash, a space or a newline are valid",
+        &["--apply", " "],
+        &[("--apply", "a\nb"), (" ", "...")],
+        &["t"],
+        steps(&[("--apply", "a\nb"), (" ", "...")]),
+    );
+    all
+}
+
+/// Runs one example, and prints what differs if it fails.
+#[unconfined]
+fn passes(
+    title: &str,
+    folder: &[&str],
+    requests: &[(&str, &str)],
+    candidates: &[&str],
+    expected: Answer,
+) -> bool {
+    let answer = plan(&names(folder), &asks(requests), &names(candidates));
+    let (expected, answer) = (describe(&expected), describe(&answer));
+    if expected == answer {
+        println!("ok: {title}");
+        return true;
+    }
+    println!("FAILED: {title}\n  expected: {expected}\n  answer:   {answer}");
+    false
+}
+
+fn names(texts: &[&str]) -> Vec<Name> {
+    let mut all = Vec::new();
+    for &text in texts {
+        all.push(text.as_bytes().to_vec());
+    }
+    all
+}
+
+fn asks(pairs: &[(&str, &str)]) -> Vec<Request> {
+    let mut all = Vec::new();
+    for &(from, to) in pairs {
+        all.push(Request { from: from.as_bytes().to_vec(), to: to.as_bytes().to_vec() });
+    }
+    all
+}
+
+fn steps(pairs: &[(&str, &str)]) -> Answer {
+    let mut all = Vec::new();
+    for &(from, to) in pairs {
+        all.push(Step { from: from.as_bytes().to_vec(), to: to.as_bytes().to_vec() });
+    }
+    Ok(all)
+}
+
+/// The whole answer as text. Different answers give different texts, because names are quoted
+/// and escaped.
+fn describe(answer: &Answer) -> String {
+    match answer {
+        Ok(steps) => {
+            let mut text = String::from("steps");
+            for step in steps {
+                let (from, to) = (step.from.escape_ascii(), step.to.escape_ascii());
+                text.push_str(&format!(" \"{from}\" -> \"{to}\";"));
+            }
+            text
+        }
+        Err(Refusal::DuplicateExisting { first, second }) => {
+            format!("refusal DuplicateExisting, first {first}, second {second}")
+        }
+        Err(Refusal::InvalidExisting { at }) => format!("refusal InvalidExisting, at {at}"),
+        Err(Refusal::InvalidRequest { at }) => format!("refusal InvalidRequest, at {at}"),
+        Err(Refusal::SourceMissing { at }) => format!("refusal SourceMissing, at {at}"),
+        Err(Refusal::SourceTwice { at, other }) => {
+            format!("refusal SourceTwice, at {at}, other {other}")
+        }
+        Err(Refusal::TargetTwice { at, other }) => {
+            format!("refusal TargetTwice, at {at}, other {other}")
+        }
+        Err(Refusal::TargetTaken { at, holder }) => {
+            format!("refusal TargetTaken, at {at}, holder {holder}")
+        }
+        Err(Refusal::NoFreeTemporary) => String::from("refusal NoFreeTemporary"),
+    }
+}
