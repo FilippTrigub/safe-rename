@@ -1,7 +1,7 @@
 # 06 · Prove the whole plan
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** 04, 05
 
