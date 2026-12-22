@@ -140,4 +140,8 @@ Found a folder where it does the wrong thing, or a hole in the specification? Pl
 [open an issue](https://github.com/FilippTrigub/safe-rename/issues). The second kind is the more
 interesting one.
 
+## License
+
+Copyright 2026 Filipp Trigub. Licensed under the [Apache License 2.0](LICENSE).
+
 Not affiliated with Anthropic.
