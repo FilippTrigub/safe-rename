@@ -189,7 +189,7 @@ A good test here checks what happens to files, not how the planner works inside.
 - **The planner's public function.** The proof covers every input. Examples run through `main`: simple rename, chain, swap, three-way cycle, self-rename, and each kind of refusal. Each refusal example breaks exactly one rule.
 - **The built tool on real files,** in freshly created scratch folders only. Tests cover the same examples; names with a leading dash, newline, tab or space, a 255-byte name, and a file called `--apply`; a file created at a target after planning; and a dry run that changes nothing. An `strace` check confirms one no-overwrite rename per step.
 - **The specification itself.** About ten tiny facts, mostly negative, such as "renaming onto an existing name fails". The proof takes the specification on trust, so nothing else checks it.
-- **Planted bugs,** on a copy of the crate and run on demand. They include skipping the temporary name, always refusing, and treating a walk that re-enters the middle of its path as a cycle.
+- **Planted bugs,** on a copy of the crate and run on demand. They include skipping the temporary name, always refusing, and a walk that ignores requests that are already done.
 - **The Python checker** simulates a plan and checks promises 1 to 3. It is not a second planner. It first runs on a throwaway sketch of the algorithm, over every case up to about four files and four requests, before proof work starts. Later it runs on the real tool.
 
 `rattle-run` neither proves nor runs `#[test]` functions: we confirmed that a false assertion in one did not fail the build. That is why the examples live in `main`.
@@ -227,3 +227,11 @@ The issues are built one at a time, in number order:
 | 09 Apply renames | 08 |
 
 Issue 01 stays `in review` after its merge until the owner approves the specification. Issues 02 and 03 go on meanwhile, and 04 waits for the approval.
+
+### 2026-12-22: Decisions after issues 01 to 03
+
+The owner left these to the agent; the reasons are in the comments of issues 01, 02 and 07.
+
+- The contract has two lines more than this PRD lists: `every_request_met` and `no_reason_to_refuse`.
+- `walk` treats a request that is already done as a free end. The pseudocode above leaves that out.
+- One planted bug is replaced, because it could never happen.

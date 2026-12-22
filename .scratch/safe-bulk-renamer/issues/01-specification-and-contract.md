@@ -1,7 +1,7 @@
 # 01 · Write the specification and contract for review
 
 - **Type:** feature
-- **Status:** in review
+- **Status:** done
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** none
 
@@ -21,7 +21,7 @@ This issue has a checkpoint. After the work is merged into the phase branch, its
 - [x] About ten small facts about the specification are checked by Rattle, most of them negative, such as renaming onto an existing name failing. The unfinished planner may be left out of that build
 - [x] Changing the definition of running a step so that it ignores a taken target makes at least one fact fail
 - [x] No axioms are used
-- [ ] The owner has approved the page
+- [x] The owner has approved the page
 
 ## Comments
 
@@ -46,3 +46,12 @@ Please read `renamer/specs/Lib.antt` and the contract of `plan` in `renamer/src/
 - A temporary name need not be one of the candidates.
 - A file mapped to its own name could be moved to a temporary name and back. Any other requested file could take a similar detour before it ends up under its new name.
 - With no free candidate, every batch may be refused, as the PRD asks.
+
+### 2026-12-22: The review of the page is closed
+
+The owner saw the whole page and left the open decisions to the agent ("examine the pros and cons and decide yourself"). Decided:
+
+- **`every_request_met` stays.** The PRD's equation alone can hold while a request is ignored.
+- **`no_reason_to_refuse` is new in the contract of `plan`:** if there is a plan, no refusal reason applies. Without it, a planner that accepts the same request twice would keep the contract. `specs/Lib.antt` is unchanged. Fact 14 already shows that a plain swap satisfies the line.
+
+From here on, a change to the specification or the contract stops the work until the owner has seen the difference.
