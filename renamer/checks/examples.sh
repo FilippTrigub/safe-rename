@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs the examples, which must all pass. Then changes what one example expects, in a copy of
+# the program, and checks that the program reports that example and exits with 1.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+work=.cache/examples-check
+crate=$work/renamer
+right='steps(&[("a", "t"), ("b", "a"), ("t", "b")]),'
+wrong='steps(&[("b", "t"), ("a", "b"), ("t", "a")]),'
+output=
+
+fail() {
+  echo "FAIL: $*" >&2
+  [ -z "$output" ] || printf '%s\n' "$output" >&2
+  exit 1
+}
+
+# Replaces the steps that the swap expects with another good plan for the same swap.
+plant() {
+  local file=$crate/src/examples.rt text
+  text=$(cat "$file")
+  [ "$(grep -cF -- "$right" "$file")" = 1 ] || fail "the examples no longer have the text '$right' once"
+  printf '%s\n' "${text/"$right"/"$wrong"}" > "$file"
+}
+
+cd "$root"
+trap 'rm -rf "$work"' EXIT
+
+output=$(./rattle renamer 2>&1) || fail "an example fails"
+echo "ok: all $(grep -c '^ok: ' <<< "$output") examples pass"
+
+rm -rf "$work"
+mkdir -p "$crate"
+cp -r renamer/src renamer/specs renamer/proofs "$crate/"
+plant
+status=0
+output=$(./rattle "$crate" 2>&1) || status=$?
+[ "$status" = 1 ] || fail "the program exits with $status, not 1, when an example fails"
+[ "$(grep '^FAILED: ' <<< "$output")" = "FAILED: swap" ] || fail "the program does not report just the swap"
+echo "ok: the program reports a broken example and exits with 1"
