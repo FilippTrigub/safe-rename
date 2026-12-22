@@ -1,7 +1,7 @@
 # 01 · Write the specification and contract for review
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** none
 
