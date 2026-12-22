@@ -36,6 +36,11 @@ pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result
         (steps : List Move) → result ≡ Ok steps →
           specs.AtMostOneTemporary names.now requests.now steps
     }
+    // If there is a plan, none of the eight reasons to refuse applies.
+    ensures no_reason_to_refuse {
+        (steps : List Move) → result ≡ Ok steps →
+          (why : Why) → specs.Justified why names.now requests.now candidates.now → ⊥
+    }
     // Promise 4: the reason for a refusal is one of the eight listed, and it is true.
     ensures justified {
         (why : Why) → result ≡ Err why →

@@ -63,6 +63,7 @@ Further lines of the contract bound the steps in between:
   in the folder and is nobody's target.
 - Every name in every step is valid.
 - After any part of the plan, at most one file is under the temporary name.
+- If there is a plan, none of the reasons to refuse applies.
 
 And for every input:
 
