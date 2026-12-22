@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Runs rattle-run in the container that setup.sh builds. The container has no
 # network, and sees only this folder. Give paths relative to this folder.
+# It can write only to .cache/, so an output file (-o) has to go there.
+# RATTLE_MEMORY is a hard limit: the container gets no swap on top of it.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mkdir -p "$here/.cache"
+
+memory=${RATTLE_MEMORY:-12g}
 
 terminal=()
 if [ -t 0 ] && [ -t 1 ]; then terminal=(--tty); fi
 
 exec docker run --rm --interactive "${terminal[@]}" \
   --network none --cap-drop ALL --security-opt no-new-privileges \
-  --memory "${RATTLE_MEMORY:-12g}" --pids-limit 1024 \
+  --memory "$memory" --memory-swap "$memory" --pids-limit 1024 \
   --user "$(id -u):$(id -g)" \
   --env HOME=/work/.cache --env XDG_CACHE_HOME=/work/.cache \
-  --volume "$here:/work" --workdir /work \
+  --volume "$here:/work:ro" --volume "$here/.cache:/work/.cache" --workdir /work \
   rattle-local:3237c1496 rattle-run "$@"

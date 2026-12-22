@@ -44,7 +44,9 @@ build_image() {
   docker build --tag "$IMAGE" --file - \
     --build-arg "ASSET=$ASSET" --build-arg "COMPILER_SHA=$COMPILER_SHA" \
     "$DOWNLOADS" <<'DOCKERFILE'
-FROM debian:stable-slim AS unpack
+# debian:stable-slim on 2026-12-22
+ARG BASE=debian@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db
+FROM ${BASE} AS unpack
 ARG ASSET
 ARG COMPILER_SHA
 RUN apt-get update && apt-get install -y --no-install-recommends zstd
@@ -55,7 +57,7 @@ RUN mkdir /opt/rattle \
  && echo "${COMPILER_SHA}  bin/rattle" | sha256sum -c - \
  && chmod -R a+rX /opt/rattle
 
-FROM debian:stable-slim
+FROM ${BASE}
 COPY --from=unpack /opt/rattle /opt/rattle
 ENV RATTLE_HOME=/opt/rattle PATH=/opt/rattle/bin:/usr/local/bin:/usr/bin:/bin
 WORKDIR /work

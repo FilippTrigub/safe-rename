@@ -270,6 +270,12 @@ Open, for the owner to decide:
 - **`rattle`:** its memory limit allows the same amount again in swap, and its container can write the whole repository.
 - **`setup.sh`:** its Debian base images are not pinned by digest. The compiler comes from an unofficial build, whose library proofs are taken on trust.
 
+### 2026-12-22: The owner decided
+
+- **S1, S2:** the proved code stays as it is.
+- **`rattle`:** the memory limit now includes swap, and the container can write only to `.cache/`.
+- **`setup.sh`:** the Debian base image is pinned by digest. The unofficial compiler stays, and the README says so.
+
 ## Proof
 
 Run on `cb8ef6a`, 2026-12-22. Open rows come first.
