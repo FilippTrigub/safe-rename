@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Walks ⦃this_target : ThisTarget⦄ where
+
+-- The answers to the goals of `walk`, `blockers` and `mark` that the default tactic leaves open.
+
+from Rattle.renamer.crate.needs use
+    order-walk-follow-preserved-goal, order-walk-follow-smaller-goal,
+    order-walk-in_bounds-blocked_by-goal, planner-blockers-loop-request-preserved-goal,
+    planner-mark-in_bounds-done-goal, planner-mark-loop-i-preserved-goal
+from Rattle.renamer.crate.proofs.Paths use
+    PathSoFar, each_extended, gets_closer, last_request, marks_next, one_further
+from Rattle.renamer.specs use At, Name, contains, sources, targets
+from Rattle.renamer.crate.proofs.Names use at_map
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use
+    None, Some, [], drop, false, length, refl, true, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_drop, drop_next
+from native.List use get_elem?, length-append, length-set
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub order-walk-in_bounds-blocked_by {𝓁} : order-walk-in_bounds-blocked_by-goal {𝓁}
+order-walk-in_bounds-blocked_by known =
+    last_request known.follow.path (length known.args.blocked_by.now) known.args.start
+      known.follow.last known.follow.invariant.0 known.follow.invariant.1 known.follow.invariant.2
+
+pub order-walk-follow-preserved {𝓁} : order-walk-follow-preserved-goal {𝓁}
+order-walk-follow-preserved known =
+    subst (λ path. PathSoFar known.args.blocked_by.now known.args.done.now known.args.start path
+        known.in-Some.field-0)
+      (sym known.push-2.ensures.value)
+      (one_further known.args.blocked_by.now known.args.done.now known.args.start known.follow.last
+        known.in-Some.field-0 known.follow.path known.requires.blocks_at_most_one
+        known.follow.invariant blocked
+        (known.requires.blockers_exist known.follow.last known.in-Some.field-0 blocked)
+        (known.element-done.is ∙ ap Some known.if-done.is) known.if-blocker-start.is)
+  where
+    blocked : At known.args.blocked_by.now known.follow.last (Some known.in-Some.field-0)
+    blocked = known.element-blocked_by.is ∙ ap Some known.in-Some.is
+
+-- The longer path still has no repeats, so it is no longer than the number of requests.
+pub order-walk-follow-smaller {𝓁} : order-walk-follow-smaller-goal {𝓁}
+order-walk-follow-smaller known =
+    subst (λ path. length known.args.blocked_by.now - length path
+        < length known.args.blocked_by.now - length known.follow.path)
+      (sym known.push-2.ensures.value)
+      (gets_closer known.args.blocked_by.now known.args.done.now known.args.start
+        known.in-Some.field-0 known.follow.path
+        (subst (λ path. PathSoFar known.args.blocked_by.now known.args.done.now known.args.start
+            path known.in-Some.field-0)
+          known.push-2.ensures.value (order-walk-follow-preserved known)))
+
+pub planner-blockers-loop-request-preserved {𝓁} : planner-blockers-loop-request-preserved-goal {𝓁}
+planner-blockers-loop-request-preserved known =
+    let requests = known.args.requests.now in
+    let before = known.loop-request.blocked_by in
+    let request = known.in-Some.field-0.now in
+    let found = known.request_from.result in
+    let (_, rest, blocked, not_blocked) = known.loop-request.invariant in
+    let left : known.loop-request.request-iterator ≡ request ∷ known.borrow-next.new = grind_qf in
+    let name : known.deref.result.now ≡ request.to = grind_qf in
+    let here : At requests (length before) request =
+        sym (at_drop requests (length before)) ∙ ap (λ l. get_elem? l 0) (sym rest ∙ left) in
+    let target = at_map (λ r. r.to) requests (length before) request here in
+    let after : request ∷ known.borrow-next.new ≡ request ∷ drop (length before + 1) requests =
+        sym left ∙ rest ∙ drop_next requests (length before) here in
+    subst (λ blocked_by.
+        (length blocked_by ≤ length requests) ×
+          (known.borrow-next.new ≡ drop (length blocked_by) requests) ×
+          ((i j : ℕ) → At blocked_by i (Some j) → (name : Name) ×
+            At (targets requests) i name × At (sources requests) j name) ×
+          ((i : ℕ) (name : Name) → At blocked_by i None → At (targets requests) i name →
+            contains (sources requests) name ≡ false))
+      (sym known.push.ensures.value)
+      (omega (at_bound requests (length before) here, length-append before [ found ]),
+        grind_qf only (after, length-append before [ found ]),
+        (λ i j there. each_extended
+          (λ i blocker. blocker ≡ Some j → (name : Name) ×
+            At (targets requests) i name × At (sources requests) j name)
+          before found
+          (λ i blocker old is. blocked i j (old ∙ ap Some is))
+          (λ is. (request.to, target,
+            subst (At (sources requests) j) name (known.request_from.ensures.found j is)))
+          i (Some j) there refl),
+        (λ i wanted there target'. each_extended
+          (λ i blocker. blocker ≡ None → At (targets requests) i wanted →
+            contains (sources requests) wanted ≡ false)
+          before found
+          (λ i blocker old is. not_blocked i wanted (old ∙ ap Some is))
+          (λ is there'.
+            subst (λ n. contains (sources requests) n ≡ false)
+              (name ∙ some_injective (sym target ∙ there'))
+              (known.request_from.ensures.missing is))
+          i None there refl target'))
+
+pub planner-mark-in_bounds-done {𝓁} : planner-mark-in_bounds-done-goal {𝓁}
+planner-mark-in_bounds-done known =
+    let next = known.in-Some.field-0.now in
+    let left : known.loop-i.i-iterator ≡ next ∷ known.borrow-next.new = grind_qf in
+    let (i, there) = known.loop-i.invariant.1 0 next (ap (λ l. get_elem? l 0) left) in
+    omega (known.requires.requests_exist i next there, known.loop-i.invariant.0)
+
+pub planner-mark-loop-i-preserved {𝓁} : planner-mark-loop-i-preserved-goal {𝓁}
+planner-mark-loop-i-preserved known =
+    let before = known.args.done.old in
+    let path = known.args.path.now in
+    let next = known.in-Some.field-0.now in
+    let rest = known.borrow-next.new in
+    let (same_length, on_path, covered, only) = known.loop-i.invariant in
+    let left : known.loop-i.i-iterator ≡ next ∷ rest = grind_qf in
+    let on_path' = subst (λ l. (k j : ℕ) → At l k j → (i : ℕ) × At path i j) left on_path in
+    let (covered', only') = marks_next before known.loop-i.done path rest next
+          (at_bound known.loop-i.done next known.element-done.is) on_path'
+          (subst (λ l. (j : ℕ) → At before j true ⊎ ((i : ℕ) × At path i j) →
+            At known.loop-i.done j true ⊎ ((k : ℕ) × At l k j)) left covered)
+          only in
+    (length-set known.loop-i.done next true ∙ same_length, λ k. on_path' (suc k), covered', only')

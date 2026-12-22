@@ -18,6 +18,30 @@ pub fn walk(start: usize, blocked_by: &[Option<usize>], done: &[bool]) -> (Vec<u
         (i k j : ℕ) →
           specs.At blocked_by.now i (Some j) → specs.At blocked_by.now k (Some j) → i ≡ k
     }
+    requires start_not_done { specs.At done.now start false }
+    ensures begins { specs.At result.0 0 start }
+    ensures requests_exist { (i j : ℕ) → specs.At result.0 i j → j < length blocked_by.now }
+    // Each request on the path is blocked by the next.
+    ensures each_blocks_next {
+        (i j next : ℕ) → specs.At result.0 i j → specs.At result.0 (i + 1) next →
+          specs.At blocked_by.now j (Some next)
+    }
+    ensures no_repeats {
+        (i k j : ℕ) → specs.At result.0 i j → specs.At result.0 k j → i ≡ k
+    }
+    ensures none_done { (i j : ℕ) → specs.At result.0 i j → specs.At done.now j false }
+    // Without the flag, nothing blocks the last request, or only a request that is done.
+    ensures free_end {
+        result.1 ≡ false → (i j : ℕ) → i + 1 ≡ length result.0 → specs.At result.0 i j →
+          specs.At blocked_by.now j None ⊎
+            ((blocker : ℕ) × specs.At blocked_by.now j (Some blocker) ×
+              specs.At done.now blocker true)
+    }
+    // With the flag, the start blocks the last request, so the path is the whole cycle.
+    ensures cycle {
+        result.1 ≡ true → (i j : ℕ) → i + 1 ≡ length result.0 → specs.At result.0 i j →
+          specs.At blocked_by.now j (Some start)
+    }
 {
     let mut path = Vec::new();
     path.push(start);

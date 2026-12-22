@@ -2,13 +2,16 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.renamer.crate.given use
-    planner-first_problem-given, planner-folder_problem-given, planner-free_candidate-given,
-    planner-has-given, planner-other_request_from-given, planner-other_request_to-given,
+    order-walk-given, planner-blockers-given, planner-first_problem-given,
+    planner-folder_problem-given, planner-free_candidate-given, planner-has-given,
+    planner-mark-given, planner-other_request_from-given, planner-other_request_to-given,
     planner-position-given, planner-request_from-given, planner-request_to-given
 from Rattle.renamer.crate.proofs.Names use AbsentBefore
+from Rattle.renamer.crate.proofs.Paths use PathSoFar
 from Rattle.renamer.crate.proofs.Requests use NoProblem
-from Rattle.renamer.specs use At, Name, has, sources, targets, unclaimed, valid
-from RattleGenerated.Prelude use false, length, true, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.renamer.specs use At, Name, contains, has, sources, targets, unclaimed, valid
+from RattleGenerated.Prelude use
+    None, Some, drop, false, length, true, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 
 abbrev pub planner-has {𝓁} : planner-has-given {𝓁, _}
 planner-has = record {
@@ -79,4 +82,35 @@ planner-free_candidate = record {
         (valid candidate ≡ false) ⊎
           (unclaimed now.names.now now.requests.now candidate ≡ false));
   loop-i-measure = λ now. length now.candidates - now.i;
+}
+
+-- The path so far has every property that the contract of `walk` promises, and ends in `last`.
+abbrev pub order-walk {𝓁} : order-walk-given {𝓁, _}
+order-walk = record {
+  follow = λ now. PathSoFar now.blocked_by.now now.done.now now.start now.path now.last;
+  follow-measure = λ now. length now.blocked_by - length now.path;
+}
+
+-- `blocked_by` covers the requests before those that the loop has left.
+abbrev pub planner-blockers {𝓁} : planner-blockers-given {𝓁, _}
+planner-blockers = record {
+  loop-request = λ now.
+    (length now.blocked_by ≤ length now.requests.now) ×
+      (now.request-iterator ≡ drop (length now.blocked_by) now.requests.now) ×
+      ((i j : ℕ) → At now.blocked_by i (Some j) → (name : Name) ×
+        At (targets now.requests.now) i name × At (sources now.requests.now) j name) ×
+      ((i : ℕ) (name : Name) → At now.blocked_by i None → At (targets now.requests.now) i name →
+        contains (sources now.requests.now) name ≡ false);
+}
+
+-- What is done now was done at the start or is on the path, and what is not done yet is left.
+abbrev pub planner-mark {𝓁} : planner-mark-given {𝓁, _}
+planner-mark = record {
+  loop-i = λ now.
+    (length now.done.old ≡ length now.args.done.old) ×
+      ((k j : ℕ) → At now.i-iterator k j → (i : ℕ) × At now.path.now i j) ×
+      ((j : ℕ) → At now.args.done.old j true ⊎ ((i : ℕ) × At now.path.now i j) →
+        At now.done.old j true ⊎ ((k : ℕ) × At now.i-iterator k j)) ×
+      ((j : ℕ) → At now.done.old j true →
+        At now.args.done.old j true ⊎ ((i : ℕ) × At now.path.now i j));
 }

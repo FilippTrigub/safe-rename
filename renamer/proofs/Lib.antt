@@ -12,8 +12,11 @@ pub mod Facts
 pub mod Names
 -- What it means that a request has no problem, and what follows from that.
 pub mod Requests
--- The answers to goals: about the checks, and about `plan` itself.
+-- What holds of the path of a walk, and why a walk ends.
+pub mod Paths
+-- The answers to goals: about the checks, about the walks, and about `plan` itself.
 pub mod Refusals
+pub mod Walks
 pub mod Plan
 
 -- This tries every goal that has no answer of its own.

@@ -7,13 +7,9 @@
 set -euo pipefail
 
 # The goals that may still be open: a function, and one of its goals or `*` for all of them.
-# Issues 05 and 06 take lines away. When none is left, the whole program is proved.
+# Issue 06 takes lines away. When none is left, the whole program is proved.
 open=(
-  # 05
-  'order-walk *'
-  # 06
   'order-emit_backwards *'
-  'planner-mark *'
   'planner-order *'
   'planner-plan returns-clause-reaches_goal'
   'planner-plan returns-clause-every_request_met'
@@ -23,7 +19,7 @@ open=(
 )
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-work=.cache/refusals-check
+work=.cache/proofs-check
 
 fail() {
   echo "FAIL: $*" >&2
@@ -76,20 +72,21 @@ broken_answers() {
   done
 }
 
-# plant BUG FUNCTION OLD NEW: replaces the text OLD, which must occur once in planner.rt, in a copy
-# of the program. BUG says what is then wrong. The copy must still build, so that only a proof can
+# plant BUG FUNCTION OLD NEW: replaces the text OLD, which must occur once in the file of FUNCTION,
+# in a copy of the program. FUNCTION is a name as Rattle prints it, such as `order-walk` for `walk`
+# in order.rt. BUG says what is then wrong. The copy must still build, so that only a proof can
 # fail. Then a goal of that function must be open, or its answer in proofs/ must no longer fit, and
 # nothing else may fail.
 plant() {
   local crate=$work/renamer output=$work/output bug=$1 function=$2 old=$3 new=$4
-  local text rest wrong
+  local file=${function%%-*}.rt text rest wrong
   rm -rf "$crate"
   mkdir -p "$crate"
   cp -r renamer/src renamer/specs renamer/proofs "$crate/"
-  text=$(cat "$crate/src/planner.rt")
+  text=$(cat "$crate/src/$file")
   rest=${text#*"$old"}
-  [[ $rest != "$text" && $rest != *"$old"* ]] || fail "planner.rt no longer has the text '$old' once"
-  printf '%s\n' "${text/"$old"/"$new"}" > "$crate/src/planner.rt"
+  [[ $rest != "$text" && $rest != *"$old"* ]] || fail "$file no longer has the text '$old' once"
+  printf '%s\n' "${text/"$old"/"$new"}" > "$crate/src/$file"
   ./rattle --build-only "$crate" > "$output" 2>&1 ||
     fail "the program does not build if $bug:"$'\n'"$(cat "$output")"
   prove "$crate" "$output"
@@ -131,3 +128,17 @@ plant 'free_candidate accepts a name that is a target' \
   planner-free_candidate '&& request_to(requests, candidate).is_none()' ''
 plant 'folder_problem misses a name that occurs twice' \
   planner-folder_problem 'if first < i {' 'if false {'
+plant 'blockers looks for the source instead of the target' \
+  planner-blockers 'blocked_by.push(request_from(requests, &request.to));' \
+  'blocked_by.push(request_from(requests, &request.from));'
+plant 'mark forgets the requests on the path' \
+  planner-mark 'done[i] = true;' 'done[i] = false;'
+plant 'walk enters requests that are done' \
+  order-walk 'if done[blocker] {' 'if false {'
+plant 'walk does not stop at its start' \
+  order-walk 'if blocker == start {' 'if false {'
+plant 'walk reports a chain as a cycle' \
+  order-walk $'if done[blocker] {\n            return (path, false);' \
+  $'if done[blocker] {\n            return (path, true);'
+plant 'walk reports a cycle as a chain' \
+  order-walk 'return (path, true);' 'return (path, false);'

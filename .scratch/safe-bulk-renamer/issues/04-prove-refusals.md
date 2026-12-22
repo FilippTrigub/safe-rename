@@ -38,7 +38,7 @@ Rattle proves every goal of the functions that check a batch, and four parts of 
 
 A trial copy with just these twelve functions got Rattle's full verdict, with exit code 0. The whole program can't get one before 06.
 
-**What is still open:** 30 goals, in `order-walk`, `order-emit_backwards`, `planner-order`, `planner-mark`, and the five clauses of `plan` about its steps. `checks/refusals.sh` holds that list. It fails on any other open goal, on an axiom, on any other error, and on a line of the list that is no longer needed. It also plants five bugs in copies, and Rattle rejects each. 05 and 06 take lines off the list.
+**What is still open:** 30 goals, in `order-walk`, `order-emit_backwards`, `planner-order`, `planner-mark`, and the five clauses of `plan` about its steps. `checks/proofs.sh` holds that list. It fails on any other open goal, on an axiom, on any other error, and on a line of the list that is no longer needed. It also plants five bugs in copies, and Rattle rejects each. 05 and 06 take lines off the list.
 
 **Not stated in a contract:** that folder problems come before request problems, and those before the temporary name. Only the body of `plan` shows that. The contract from issue 01 leaves it out on purpose.
 
