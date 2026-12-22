@@ -10,8 +10,19 @@ use std::os::linux;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+ghost {
+    from Rattle.std.specs.System.Linux use
+        ends_at_first_zero as text_ends, is_string as is_linux_string
+};
+
 /// Makes `open` fail for anything but a folder. Without it, opening a pipe would wait forever.
 const O_DIRECTORY: i32 = 0o200000;
+
+/// Makes a rename fail if the new name is taken. Linux checks that and renames in one step.
+const RENAME_NOREPLACE: u32 = 1;
+
+/// The longest name, with its zero.
+const NAME_BYTES: usize = 256;
 
 /// Many entries fit. Linux gives the rest in further calls.
 const BUFFER_BYTES: u32 = 32768;
@@ -54,6 +65,44 @@ impl Folder {
             if filled.and_then(|entries| add_names(entries, &mut names)).is_none() {
                 return Err(io::Error::new(ErrorKind::InvalidData, "Linux gave a malformed entry"));
             }
+        }
+    }
+
+    /// Gives the entry `from` the name `to`, and fails if that name is taken.
+    ///
+    /// This is the only place in the tool that renames, and it makes one system call. Any error is
+    /// final, even if a signal cut the call short: trying again, or in another way, could act on
+    /// another file than the plan means.
+    #[unconfined]
+    pub fn rename_if_free(&self, from: &[u8], to: &[u8]) -> io::Result<()> {
+        let from = terminated(from)?;
+        let to = terminated(to)?;
+        let folder = self.handle.as_raw_fd().cast_unsigned();
+        let answer = linux::renameat2(folder, &from, folder, &to, RENAME_NOREPLACE);
+        count_in(answer).map(|_| ())
+    }
+}
+
+/// The name as Linux takes it, with a zero at the end. An error if Linux would read another name.
+fn terminated(name: &[u8]) -> io::Result<Vec<u8>>
+    ensures { (text : List ℕ) → result ≡ Ok text → is_linux_string text ≡ true }
+{
+    let mut text = name.to_vec();
+    text.push(0);
+    if text.len() > NAME_BYTES || !ends_at_first_zero(&text) {
+        return Err(io::Error::new(ErrorKind::InvalidInput, "the name is too long or has a zero byte"));
+    }
+    Ok(text)
+}
+
+/// Whether the text ends with a zero and has no other.
+fn ends_at_first_zero(text: &[u8]) -> bool
+    ensures { result ≡ true → text_ends text.now ≡ true }
+{
+    match text.split_first() {
+        None => false,
+        Some((&first, rest)) => {
+            if rest.is_empty() { first == 0 } else { first != 0 && ends_at_first_zero(rest) }
         }
     }
 }
