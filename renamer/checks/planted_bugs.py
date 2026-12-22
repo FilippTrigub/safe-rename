@@ -2,7 +2,7 @@
 """Plants bugs in copies of the program, one at a time, and checks that Rattle refuses each.
 
 People run this on demand, to see that the contract has teeth. It is not part of a build, and it
-takes no arguments and about 100 seconds. It exits with 0 if every bug is caught, and with 1 if one
+takes no arguments and one to two minutes. It exits with 0 if every bug is caught, and with 1 if one
 is missed or if anything else goes wrong. The plain verdict on the program itself is proofs.sh.
 
 What `caught` means. The copy with the bug builds and runs, and then both of these hold:
@@ -25,8 +25,9 @@ open that Rattle closes in the unbroken program with the same answers left out.
 
 Harmless changes are planted too, and must be missed. They show that this script can tell.
 
-The copies are in .cache/, and are gone afterwards. Rattle runs one at a time, since a run takes
-about 2 GB of memory. An endless walk fills the memory of its container, which is small.
+The copies are in .cache/, and are gone afterwards. Their program is the examples, not the tool. A
+run of Rattle takes about 2 GB of memory. So it examines two copies at once if 12 GB are available,
+and one at a time otherwise. An endless walk fills the memory of its container, which is small.
 """
 
 import hashlib
@@ -37,14 +38,20 @@ import signal
 import subprocess
 import sys
 from ast import literal_eval
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
+from queue import SimpleQueue
 from typing import NamedTuple
 
 from check_plan import check_plan, is_valid
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".cache/planted-bugs"
-CRATE = WORK / "renamer"  # The folder's name is the crate's name, which the proofs import.
+# One for each copy that is examined at the same time, and never more than two. The folder's name is
+# the crate's name, which the proofs import.
+CRATES = (WORK / "1/renamer", WORK / "2/renamer")
+ENOUGH_FOR_TWO = 12 * 2**20  # In kB, as /proc/meminfo counts.
 # The files whose definitions answer goals. The lemmas in the others don't depend on the code.
 ANSWERS = ("Refusals.antt", "Walks.antt", "Order.antt", "Plan.antt")
 PROOF_MEMORY = os.environ.get("RATTLE_MEMORY", "4g")
@@ -139,10 +146,10 @@ class Failure(Exception):
     """Something other than a missed bug went wrong."""
 
 
-def rattle(*arguments, memory):
-    """Runs Rattle on the copy, and returns its exit code and what it prints."""
+def rattle(crate, *arguments, memory):
+    """Runs Rattle on a copy, and returns its exit code and what it prints."""
     process = subprocess.Popen(
-        ["./rattle", *arguments, str(CRATE.relative_to(ROOT))],
+        ["./rattle", *arguments, str(crate.relative_to(ROOT))],
         cwd=ROOT, env={**os.environ, "RATTLE_MEMORY": memory},
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
@@ -164,20 +171,22 @@ def replace_once(file, old, new):
     file.write_text(text.replace(old, new))
 
 
-def copy_program(change=None):
-    """Makes a fresh copy, whose examples print more, with the change if there is one."""
-    shutil.rmtree(WORK, ignore_errors=True)
+def copy_program(crate, change=None):
+    """Makes a fresh copy that runs the examples, which print more, with the change if there is one."""
+    shutil.rmtree(crate, ignore_errors=True)
     for part in ("src", "specs", "proofs"):
-        shutil.copytree(ROOT / "renamer" / part, CRATE / part)
-    replace_once(CRATE / "src/examples.rt", QUIET, LOUD)
+        shutil.copytree(ROOT / "renamer" / part, crate / part)
+    # Rattle builds only main.rt.
+    (crate / "src/examples.rt").replace(crate / "src/main.rt")
+    replace_once(crate / "src/main.rt", QUIET, LOUD)
     if change:
         module = change.function.split("-")[0]
-        replace_once(CRATE / f"src/{module}.rt", change.old, change.new)
+        replace_once(crate / f"src/{module}.rt", change.old, change.new)
 
 
-def leave_out(file, name):
+def leave_out(crate, file, name):
     """Removes an answer or a helper from a file of answers, and the import of the answer's goal."""
-    path = CRATE / "proofs" / file
+    path = crate / "proofs" / file
     goal = rf"(?<![\w-]){re.escape(name)}-goal(?![\w-])"
     head, rule, rest = path.read_text().partition("\npub ")
     head = re.sub(rf"{goal},\s*|,\s*{goal}", "", head)
@@ -214,36 +223,36 @@ def errors_of(status, output):
     return goals, others
 
 
-def broken_definition(title, path, line):
+def broken_definition(crate, title, path, line):
     """The answer or helper that an error is about, as (file, name)."""
     file = path and Path(path).name
     if file in ANSWERS:
         # The code has no such goal any more, so the file can't import it.
         if gone := re.search(r" has no `([^`]+)-goal`", title):
             return file, gone[1]
-        before = (CRATE / "proofs" / file).read_text().splitlines()[:line]
+        before = (crate / "proofs" / file).read_text().splitlines()[:line]
         names = [found[1] for text in before if (found := re.match(r"(?:pub )?(\S+) .*:", text))]
         if names:
             return file, names[-1]
     raise Failure(f"an error that is not about an answer: {title} ({path}:{line})")
 
 
-def prove(left_out=()):
+def prove(crate, left_out=()):
     """Has Rattle prove the copy without the answers that no longer fit, or without the given ones.
     Returns the goals that stay open, and what is left out, as (file, name)."""
     left_out = list(left_out)
     for definition in left_out:
-        leave_out(*definition)
+        leave_out(crate, *definition)
     while True:
-        goals, others = errors_of(*rattle("--proved", "--build-only", memory=PROOF_MEMORY))
+        goals, others = errors_of(*rattle(crate, "--proved", "--build-only", memory=PROOF_MEMORY))
         if not others:
             return goals, left_out
         # First find them all, since leaving one out moves the lines of the others.
-        broken = list(dict.fromkeys(broken_definition(*error) for error in others))
+        broken = list(dict.fromkeys(broken_definition(crate, *error) for error in others))
         for definition in broken:
             if definition in left_out:
                 raise Failure(f"{definition} is left out, but still has an error: {others}")
-            leave_out(*definition)
+            leave_out(crate, *definition)
             left_out.append(definition)
 
 
@@ -302,9 +311,9 @@ def pairs_in(text):
     return list(zip(names[::2], names[1::2], strict=True))
 
 
-def wrong_answers():
+def wrong_answers(crate):
     """Runs the examples of the copy. Returns what is wrong with their answers: a line for each."""
-    status, output = rattle(memory=RUN_MEMORY)
+    status, output = rattle(crate, memory=RUN_MEMORY)
     examples = re.findall(r"^folder:(.*)\nrequests:(.*)\ncandidates:(.*)\n(?:answer: (.*)\n)?",
                           output, flags=re.M)
     if not examples:
@@ -325,12 +334,12 @@ def wrong_answers():
 
 # THE CHECK
 
-def examine(change, inner=False):
-    """Plants a change, and returns whether it is caught, and the lines that say why. With `inner`,
+def examine(crate, change, inner):
+    """Plants a change in a copy, and returns whether it is caught, and the lines that say why. With `inner`,
     the change must break no promise, and is compared with the unbroken program instead."""
-    copy_program(change)
-    wrong = wrong_answers()
-    goals, left_out = prove()
+    copy_program(crate, change)
+    wrong = wrong_answers(crate)
+    goals, left_out = prove(crate)
     if outside := {goal for goal in goals if goal[0] != change.function}:
         raise Failure(f"something outside {change.function} fails too if {change.what}: {outside}")
     report = [f"left out, no longer fits: {name}" for _, name in left_out]
@@ -339,8 +348,8 @@ def examine(change, inner=False):
         return bool(goals and wrong), [*report, f"wrong answer: {wrong[0]}" if wrong else NO_WRONG]
     if wrong:
         raise Failure(f"a promise breaks if {change.what}: {wrong[0]}")
-    copy_program()
-    new = goals - prove(left_out)[0]
+    copy_program(crate)
+    new = goals - prove(crate, left_out)[0]
     report += [f"closed in the unbroken program: {goal}" for _, goal in sorted(new)]
     return bool(new), [*report, NO_WRONG]
 
@@ -353,22 +362,53 @@ def fingerprint():
             for path in files}
 
 
+def copies_at_once():
+    """Two if there is enough memory for two runs of Rattle, and otherwise one."""
+    available = re.search(r"^MemAvailable: *(\d+) kB$", Path("/proc/meminfo").read_text(), re.M)
+    return 2 if available and int(available[1]) >= ENOUGH_FOR_TWO else 1
+
+
+def examine_all(jobs):
+    """Examines every (change, inner), and yields the results in the same order."""
+    count = copies_at_once()
+    print(f"examining {count} at a time", flush=True)
+    free = SimpleQueue()
+    for crate in CRATES[:count]:
+        free.put(crate)
+
+    def examine_one(job):
+        crate = free.get()
+        try:
+            return examine(crate, *job)
+        finally:
+            free.put(crate)
+
+    pool = ThreadPoolExecutor(count)
+    try:
+        yield from pool.map(examine_one, jobs)
+    finally:
+        # After a failure or a signal, the copies in work are finished, and no other is started.
+        pool.shutdown(cancel_futures=True)
+
+
 def check():
     """Returns whether each change gets the verdict that it should."""
-    copy_program()
-    if wrong := wrong_answers():
+    crate = CRATES[0]
+    copy_program(crate)
+    if wrong := wrong_answers(crate):
         raise Failure(f"the unbroken program gives a wrong answer: {wrong[0]}")
-    if (found := prove()) != (set(), []):
+    if (found := prove(crate)) != (set(), []):
         raise Failure(f"Rattle does not prove the unbroken program: {found}")
     print("ok: Rattle proves the unbroken copy, and every answer is right", flush=True)
 
+    changes = [(change, inner, is_bug, title) for changes, inner, is_bug, title in (
+        (BUGS, False, True, "bug"),
+        (INNER_BUGS, True, True, "bug that breaks no promise"),
+        (HARMLESS, True, False, "harmless change")) for change in changes]
+    results = examine_all([(change, inner) for change, inner, _, _ in changes])
     as_expected = True
-    for changes, inner, is_bug, title in (
-            (BUGS, False, True, "bug"),
-            (INNER_BUGS, True, True, "bug that breaks no promise"),
-            (HARMLESS, True, False, "harmless change")):
-        for change in changes:
-            caught, report = examine(change, inner)
+    with closing(results):
+        for (change, _, is_bug, title), (caught, report) in zip(changes, results, strict=True):
             as_expected &= caught == is_bug
             verdict = "ok" if caught == is_bug else "FAIL"
             print(f"{verdict}: {'caught' if caught else 'missed'} a {title}: {change.what}")

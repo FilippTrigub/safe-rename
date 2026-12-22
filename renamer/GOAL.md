@@ -125,5 +125,5 @@ is refused.
 
 **Phase 2**
 - [ ] the tool passes the same examples on real files in a scratch folder
-- [ ] without `--apply`, it changes nothing
+- [x] without `--apply`, it changes nothing
 - [ ] an existing file is never overwritten, even one created after planning

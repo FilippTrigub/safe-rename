@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Runs the examples, which must all pass. Then changes what one example expects, in a copy of
-# the program, and checks that the program reports that example and exits with 1.
+# Runs the examples, which must all pass. Then changes what one example expects, and checks that
+# the program reports that example and exits with 1.
+#
+# The examples are a program of their own. Rattle builds only src/main.rt, so this runs a copy in
+# which src/examples.rt takes its place.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -18,7 +21,7 @@ fail() {
 
 # Replaces the steps that the swap expects with another good plan for the same swap.
 plant() {
-  local file=$crate/src/examples.rt text
+  local file=$crate/src/main.rt text
   text=$(cat "$file")
   [ "$(grep -cF -- "$right" "$file")" = 1 ] || fail "the examples no longer have the text '$right' once"
   printf '%s\n' "${text/"$right"/"$wrong"}" > "$file"
@@ -27,12 +30,14 @@ plant() {
 cd "$root"
 trap 'rm -rf "$work"' EXIT
 
-output=$(./rattle renamer 2>&1) || fail "an example fails"
-echo "ok: all $(grep -c '^ok: ' <<< "$output") examples pass"
-
 rm -rf "$work"
 mkdir -p "$crate"
 cp -r renamer/src renamer/specs renamer/proofs "$crate/"
+mv "$crate/src/examples.rt" "$crate/src/main.rt"
+
+output=$(./rattle "$crate" 2>&1) || fail "an example fails"
+echo "ok: all $(grep -c '^ok: ' <<< "$output") examples pass"
+
 plant
 status=0
 output=$(./rattle "$crate" 2>&1) || status=$?
