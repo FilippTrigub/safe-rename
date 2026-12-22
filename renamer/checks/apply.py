@@ -16,6 +16,7 @@ import errno
 import fcntl
 import itertools
 import os
+import random
 import re
 import struct
 import termios
@@ -23,13 +24,15 @@ import time
 import unittest
 
 import dry_run
-from check_plan import check_plan
+from check_plan import check_plan, is_valid
 from dry_run import (A, B, C, D, FAILED, LEFTOVERS, NOTHING_TO_DO, PLANNED, QUOTED, REFUSED,
                      RENAMEAT2, ToolTest, X, Y, make_files, names_in, run, snapshot, start)
 
 STOPPED = 3  # The exit code if some steps are done, and then an error comes.
 PAGE = 4096
 TEMPORARY = re.compile(rb"renamer-tmp-[0-9a-f]{16}")
+SEED = 20261222
+RANDOM_BATCHES = 2000
 FILE_EXISTS = "File exists (os error 17)"
 NOT_FOUND = "No such file or directory (os error 2)"
 BROKEN_PIPE = "can't write to standard output: Broken pipe (os error 32)"
@@ -257,6 +260,136 @@ class Examples(ApplyTest):
         self.apply([(b"--apply", b"a\nb"), (b" ", b"...")])
 
 
+class OddFiles(ApplyTest):
+    def rotate(self, names):
+        self.assertEqual(len(self.apply(list(zip(names, names[1:] + names[:1])))), len(names) + 1)
+
+    def test_odd_names_beside_files_that_nobody_mentions(self):
+        names = [b"-x", b"--apply", b"--", b"new\nline", b"\n", b"tab\t", b" ", b"  ", b"...",
+                 b"\xff\xfe", "\u00e9\u202e".encode(), b"\x1b[31mred", b"\\n", b'"', b'" -> "', b"'",
+                 b"\\", b"n" * 255, b"\xff" * 255, b"*", b"$(x)", b"%s{}"]
+        self.make(*names)
+        self.rotate(names)
+        self.make(A, b".hidden", b"-X", b"new", b"x\n", b"\xff", b"n" * 254)
+        self.rotate(names)
+
+    def test_every_byte(self):
+        names = [bytes([byte]) for byte in range(1, 256) if byte not in b"./"]
+        self.make(*names)
+        self.rotate(names)
+
+    def test_every_kind_of_entry(self):
+        for name in (b"folder", b"empty"):
+            os.mkdir(self.folder + b"/" + name)
+        make_files(self.folder + b"/folder", [A, B])
+        os.symlink("nowhere", self.folder + b"/dangling")
+        os.symlink("folder", self.folder + b"/link to a folder")
+        os.mkfifo(self.folder + b"/pipe")
+        self.make(b".hidden", X)
+        self.rotate([b"folder", b"dangling", b"empty", b"link to a folder", b"pipe", b".hidden"])
+
+    def test_links_to_one_file(self):
+        """A plain rename does nothing, and reports success, if both names are the same file."""
+        self.make(A, C)
+        os.link(self.folder + b"/a", self.folder + b"/b")
+        self.assertEqual(len(self.apply([(A, B), (B, A)])), 3)
+        self.apply([(A, D)])
+
+    def test_folder_given_by_a_link_or_a_relative_path(self):
+        self.make(A)
+        link = self.folder + b"-link"
+        os.symlink(self.folder, link)
+        for path, old, new in ((link, A, B), (os.path.basename(self.folder), B, C)):
+            self.assertEqual(run("--apply", path, old, new)[0], PLANNED)
+            self.assertEqual(os.listdir(self.folder), [new])
+
+    def test_leftover_that_is_put_back(self):
+        left = b"renamer-tmp-0123456789abcdef"
+        self.make(A, left)
+        self.assertEqual(self.apply([(left, B)], f'{LEFTOVERS}  "{left.decode()}"\n'), [(left, B)])
+
+
+class NothingToRename(ApplyTest):
+    def assert_unchanged(self, requests, expected, **options):
+        before = snapshot(self.folder)
+        code, output, error = run("--apply", self.folder, *itertools.chain(*requests), **options)
+        self.assertEqual((code, output.decode(), error.decode()), expected)
+        self.assertEqual(snapshot(self.folder), before)
+
+    def test_refusals(self):
+        self.make(A, B, X)
+        for requests, reason in (
+                ([(A, C), (D, Y)], 'request 2 ("d" -> "y") renames a file that is not in the folder.'),
+                ([(A, C), (B, C)], 'request 1 ("a" -> "c") and request 2 ("b" -> "c") ask for the '
+                                   "same new name."),
+                ([(A, C), (A, D)], 'request 1 ("a" -> "c") and request 2 ("a" -> "d") rename the '
+                                   "same file."),
+                ([(A, C), (B, X)], 'request 2 ("b" -> "x") would overwrite "x", which is in the '
+                                   "folder and is not being renamed."),
+                ([(A, C), (B, b"../b")], 'request 2 ("b" -> "../b") has an invalid name. A name has '
+                                         '1 to 255 bytes and no slash, and is not "." or "..".')):
+            with self.subTest(reason=reason):
+                self.assert_unchanged(
+                    requests, (REFUSED, "", f"Refused: {reason}\nNothing has been renamed.\n"))
+
+    def test_plan_without_steps(self):
+        self.make(A, B)
+        self.assert_unchanged([(A, A), (B, B)], (PLANNED, NOTHING_TO_DO, ""))
+
+    def test_wrong_use(self):
+        self.make(A)
+        self.assert_unchanged([(A, B), (C,)], (
+            FAILED, "", 'Error: the number of names is odd: "c" has no new name.\n' + dry_run.HINT))
+
+
+class RandomBatches(ApplyTest):
+    NAMES = [A, B, C, D, X, b"--apply", b"-", b"new\nline", b" ", b"\xff", b'"', b"n" * 255]
+    INVALID = [b"", b".", b"..", b"a/b", b"n" * 256]
+
+    def batch(self, source):
+        """A folder and requests. Most targets are taken from the sources, which gives cycles."""
+        names = source.sample(self.NAMES, source.randint(1, 7))
+        olds = source.sample(names, source.randint(1, len(names)))
+        others = [name for name in self.NAMES if name not in names]
+        free = source.sample(others, source.randint(0, 2))
+        requests = list(zip(olds, source.sample(olds + free, len(olds))))
+        if source.random() < 0.4:
+            wrong = source.choice(self.NAMES + self.INVALID)
+            at = source.randrange(len(requests))
+            old, new = requests[at]
+            requests[at:at + 1] = source.choice(
+                [[(wrong, new)], [(old, wrong)], [(old, new), (old, wrong)]])
+        return names, requests
+
+    def is_safe(self, names, requests):
+        """Whether the batch has to work, by GOAL.md's list of reasons to refuse."""
+        sources, targets = ([pair[side] for pair in requests] for side in (0, 1))
+        return (all(map(is_valid, sources + targets)) and set(sources) <= set(names)
+                and len(set(sources)) == len(sources) and len(set(targets)) == len(targets)
+                and not set(targets) & (set(names) - set(sources)))
+
+    def test_random_batches(self):
+        """`apply` compares the folder with what the requests ask for, and check_plan.py judges the
+        plan that the tool printed. A refused batch must change nothing."""
+        source = random.Random(SEED)
+        cycles = refusals = 0
+        for number in range(RANDOM_BATCHES):
+            names, requests = self.batch(source)
+            with self.subTest(seed=SEED, number=number, names=names, requests=requests):
+                self.setUp()
+                self.make(*names)
+                if self.is_safe(names, requests):
+                    steps = self.apply(requests)
+                    cycles += any(TEMPORARY.fullmatch(new) for _, new in steps)
+                    continue
+                refusals += 1
+                before = snapshot(self.folder)
+                code, output, error = run("--apply", self.folder, *itertools.chain(*requests))
+                self.assertEqual((code, output, error[:9]), (REFUSED, b"", b"Refused: "))
+                self.assertEqual(snapshot(self.folder), before)
+        self.assertGreater(min(cycles, refusals), RANDOM_BATCHES // 10, (cycles, refusals))
+
+
 THREE_WAY = [(A, B), (B, C), (C, A)]
 BATCHES = {  # Each with the number of its steps. The files are the sources and `x`.
     "three-way cycle": (THREE_WAY, 4),
@@ -312,6 +445,35 @@ class Races(StopTest):
                                 number - 1, headline, True, wanted)
 
         self.at_every_step(check)
+
+    def test_whole_text_of_a_stop(self):
+        self.make(A, B, C)
+        paused = Paused(self.folder, THREE_WAY, 3)
+        self.make(C)
+        code, output, error = paused.go_on()
+        name = TEMPORARY.search(output.encode())[0].decode()
+        self.assertEqual((code, output, error), (3, f"""\
+Plan with 4 steps:
+1. "a" -> "{name}"
+2. "c" -> "a"
+3. "b" -> "c"
+4. "{name}" -> "b"
+Step 1 of 4: "a" -> "{name}"
+Step 2 of 4: "c" -> "a"
+Step 3 of 4: "b" -> "c"
+""", f"""\
+Error: step 3 of 4 failed: "b" -> "c": File exists (os error 17)
+Done:
+  1. "a" -> "{name}"
+  2. "c" -> "a"
+Failed:
+  3. "b" -> "c"
+Not started:
+  4. "{name}" -> "b"
+One file is under a temporary name: it was "a", is now "{name}", and should be "b".
+To finish, carry out the steps that are not done by hand, in this order. Don't run the same
+command again: it would start from the names as they are now.
+"""))
 
     def test_folder_or_dangling_link_that_is_created_at_a_target(self):
         for create in (os.mkdir, lambda path: os.symlink("nowhere", path)):
