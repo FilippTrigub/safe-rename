@@ -46,6 +46,7 @@ proves() {
 }
 
 cd "$root"
+export RATTLE_MEMORY="${RATTLE_MEMORY:-4g}"
 trap 'rm -rf "$work"' EXIT
 
 assemble Facts

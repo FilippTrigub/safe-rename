@@ -4,6 +4,7 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+export RATTLE_MEMORY="${RATTLE_MEMORY:-4g}"
 
 output=$(./rattle --proved --build-only renamer 2>&1) || {
   printf '%s\n' "$output" "FAIL: Rattle does not prove the program" >&2

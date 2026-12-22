@@ -561,6 +561,7 @@ def main(name="dry-run"):
     # Clean up after these as after Ctrl-C. The tests would catch another exception and go on.
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, signal.default_int_handler)
+    os.environ.setdefault("RATTLE_MEMORY", "4g")
     (ROOT / ".cache").mkdir(exist_ok=True)
     WORK = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=ROOT / ".cache"))
     try:
