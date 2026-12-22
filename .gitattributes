@@ -1,0 +1,2 @@
+# GitHub does not know Rattle yet. Rust is the closest, and gives the files colors.
+*.rt linguist-language=Rust

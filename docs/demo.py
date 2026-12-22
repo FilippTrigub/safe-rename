@@ -57,16 +57,18 @@ def color_of(line):
 
 def rows_of(runs):
     """The rows as (seconds until it shows, color, text). An empty text is a gap."""
-    rows, now = [], 0.4
-    for command, output in runs:
+    rows, now = [], 0.0
+    for at, (command, output) in enumerate(runs):
+        # The first command shows at once with its output, so the picture never starts empty.
+        typing, printing = (0.6, 0.1) if at else (0.0, 0.0)
         rows.append((now, TEXT, "$ " + command))
-        now += 0.9
+        now += typing
         for line in output:
             for part in wrap(line, COLUMNS, subsequent_indent="  ", drop_whitespace=False) or [""]:
                 rows.append((now, color_of(line), part))
-            now += 0.18
+            now += printing
         rows.append((now, TEXT, ""))
-        now += 1.1
+        now += 0.8
     return rows[:-1]
 
 

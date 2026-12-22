@@ -24,7 +24,8 @@ From [`planner.rt`](renamer/src/planner.rt), the first line of the planner's con
 
 ```rust
 #[total]
-pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result<Vec<Step>, Refusal>
+pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name])
+    -> Result<Vec<Step>, Refusal>
     ensures reaches_goal {
         (steps : List Move) → result ≡ Ok steps →
           specs.run steps names.now ≡ Some (specs.renamed requests.now names.now)
