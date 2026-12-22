@@ -333,6 +333,29 @@ class OddNames(ToolTest):
         make_files(self.folder, EVERY_BYTE)
         self.assert_plan(list(zip(EVERY_BYTE, EVERY_BYTE[1:] + EVERY_BYTE[:1])))
 
+    def test_printed_names_in_bash(self):
+        """As the usage text says: $'...' around what is between the quotes gives the name back."""
+        more = [b"$(id)", b"`id`", b"$HOME", b"a!b", b"\\x41", b"\\'", b"';id;'", b"a\\", b"#", b"~"]
+        # A digit after an escaped byte must not count as part of it.
+        names = ODD_NAMES + more + EVERY_BYTE + [byte + b"1f" for byte in EVERY_BYTE]
+        names = list(dict.fromkeys(names))
+        make_files(self.folder, names)
+        code, output, _ = self.ask(self.folder, *itertools.chain(*zip(names, names[1:] + names[:1])))
+        self.assertEqual(code, PLANNED)
+        shown = re.findall(rf"^\d+\. ({QUOTED}) -> ", output, re.MULTILINE)
+        # The first step takes the first name, and the others go backwards. The last name in the plan
+        # is the temporary one.
+        self.assertEqual(len(shown), len(names) + 1)
+        script = "".join(f"printf '%s\\0' $'{name[1:-1]}'\n" for name in shown[:-1])
+        for locale in ("C", "C.UTF-8"):
+            with self.subTest(locale=locale):
+                answer = subprocess.run(
+                    ["bash", "--noprofile", "--norc"], input=script.encode(), check=True,
+                    env={"PATH": os.environ["PATH"], "LC_ALL": locale},
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual((answer.stdout.split(b"\0"), answer.stderr),
+                                 ([names[0], *names[:0:-1], b""], b""))
+
     def test_escapes(self):
         name = b"\x1b[2J\t\n\r\x7f\xc3\xa9 \"'\\"
         make_files(self.folder, [name])
@@ -431,6 +454,18 @@ class Arguments(ToolTest):
         self.assertIn("Don't split a batch", output)
         self.assertIn("Without --apply, it prints the plan and changes nothing.", output)
         self.assertNotIn("not available", output)
+        plain = " ".join(output.split())
+        for sentence in (
+                "These are not shell quotes: a shell would run a part of a name like \"$(id)\".",
+                "In bash, write $'...' around what is between the quotes.",
+                "Refusals, errors and the note about leftover temporary names go to standard error, "
+                "and everything else to standard output.",
+                "2 wrong usage or an error, and nothing is renamed. The exception is a first rename "
+                "that may have been done in spite of its error: standard error then says so",
+                "If all steps are done and only the last message can't be printed, it says just "
+                "that"):
+            self.assertIn(sentence, plain)
+        self.assertRegex(plain, r"A very full folder takes time: about \d seconds for 40,000 files")
 
     def test_apply_after_the_folder_is_a_name(self):
         self.assertEqual(self.assert_plan([(b"--apply", b"-x")]), [(b"--apply", b"-x")])

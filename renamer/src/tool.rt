@@ -39,18 +39,27 @@ is refused as a whole if any part of it is unsafe. Don't split a batch over
 several runs: each run knows only its own renames. It would refuse a name that
 a later run was going to free, and a problem in a later run would leave the
 batch half done. One run takes about 2 MB of names, a limit that Linux sets.
+A very full folder takes time: about 2 seconds for 40,000 files, and four times
+as long for twice as many.
 
 Names are printed in quotes, with unusual bytes escaped, such as \\n or \\xff.
-The plan goes to standard output, and everything else to standard error.
+These are not shell quotes: a shell would run a part of a name like \"$(id)\".
+In bash, write $'...' around what is between the quotes.
+
+Refusals, errors and the note about leftover temporary names go to standard
+error, and everything else to standard output.
 
 Exit codes:
   0  the plan is printed, or with --apply carried out in full, or there were
      no arguments
   1  the renames are refused, and nothing is renamed
-  2  wrong usage or an error, and nothing is renamed
+  2  wrong usage or an error, and nothing is renamed. The exception is a first
+     rename that may have been done in spite of its error: standard error then
+     says so
   3  an error after files were renamed. Standard error then lists the steps
      that are done and those that are not, and names a file that is left
-     under a temporary name
+     under a temporary name. If all steps are done and only the last message
+     can't be printed, it says just that
 ";
 
 /// What the user asks for.
