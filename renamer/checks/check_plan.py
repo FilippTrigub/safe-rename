@@ -16,12 +16,21 @@ Run this file to test the checker itself on hand-made plans. To import it, start
 otherwise Python leaves a __pycache__ here, and everything in this folder is run as a check.
 """
 
+import re
 import unittest
+from ast import literal_eval
+
+QUOTED = r'"(?:[^"\\]|\\.)*"'
 
 
 def is_valid(name):
     """A valid name has 1 to 255 bytes, no NUL, no `/`, and is not `.` or `..`."""
     return 1 <= len(name) <= 255 and not {0, ord("/")} & set(name) and name not in (b".", b"..")
+
+
+def names_in(text):
+    """The quoted names in what the program prints. Rattle escapes bytes as Python does."""
+    return [literal_eval(f"b{name}") for name in re.findall(QUOTED, text)]
 
 
 def check_plan(names, requests, steps):

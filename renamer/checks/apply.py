@@ -24,9 +24,9 @@ import time
 import unittest
 
 import dry_run
-from check_plan import check_plan, is_valid
-from dry_run import (A, B, C, D, FAILED, LEFTOVERS, NOTHING_TO_DO, PLANNED, QUOTED, REFUSED,
-                     RENAMEAT2, ToolTest, X, Y, make_files, names_in, run, snapshot, start)
+from check_plan import QUOTED, check_plan, is_valid, names_in
+from dry_run import (A, B, C, D, EVERY_BYTE, FAILED, LEFTOVERS, NOTHING_TO_DO, ODD_NAMES, PLANNED,
+                     REFUSED, RENAMEAT2, ToolTest, X, Y, make_files, run, snapshot, start)
 
 STOPPED = 3  # The exit code if some steps are done, and then an error comes.
 PAGE = 4096
@@ -265,18 +265,14 @@ class OddFiles(ApplyTest):
         self.assertEqual(len(self.apply(list(zip(names, names[1:] + names[:1])))), len(names) + 1)
 
     def test_odd_names_beside_files_that_nobody_mentions(self):
-        names = [b"-x", b"--apply", b"--", b"new\nline", b"\n", b"tab\t", b" ", b"  ", b"...",
-                 b"\xff\xfe", "\u00e9\u202e".encode(), b"\x1b[31mred", b"\\n", b'"', b'" -> "', b"'",
-                 b"\\", b"n" * 255, b"\xff" * 255, b"*", b"$(x)", b"%s{}"]
-        self.make(*names)
-        self.rotate(names)
+        self.make(*ODD_NAMES)
+        self.rotate(ODD_NAMES)
         self.make(A, b".hidden", b"-X", b"new", b"x\n", b"\xff", b"n" * 254)
-        self.rotate(names)
+        self.rotate(ODD_NAMES)
 
     def test_every_byte(self):
-        names = [bytes([byte]) for byte in range(1, 256) if byte not in b"./"]
-        self.make(*names)
-        self.rotate(names)
+        self.make(*EVERY_BYTE)
+        self.rotate(EVERY_BYTE)
 
     def test_every_kind_of_entry(self):
         for name in (b"folder", b"empty"):

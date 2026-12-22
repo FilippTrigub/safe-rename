@@ -28,10 +28,9 @@ import struct
 import subprocess
 import tempfile
 import unittest
-from ast import literal_eval
 from pathlib import Path
 
-from check_plan import check_plan
+from check_plan import QUOTED, check_plan, names_in
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANNED, REFUSED, FAILED = 0, 1, 2  # The exit codes.
@@ -39,9 +38,12 @@ DRY_RUN = "Dry run: nothing has been renamed.\n"
 NOTHING_TO_DO = "Nothing to do: every file already has the requested name.\n"
 HINT = "Run renamer without arguments to see how to use it.\n"
 LEFTOVERS = "Note: an earlier run that was interrupted may have left these temporary names:\n"
-QUOTED = r'"(?:[^"\\]|\\.)*"'
 
 A, B, C, D, X, Y = b"a", b"b", b"c", b"d", b"x", b"y"
+ODD_NAMES = [b"-x", b"--apply", b"--", b"new\nline", b"\n", b"tab\t", b" ", b"  ", b"...",
+             b"\xff\xfe", "\u00e9\u202e".encode(), b"\x1b[31mred", b"\\n", b'"', b'" -> "', b"'",
+             b"\\", b"n" * 255, b"\xff" * 255, b"*", b"$(x)", b"%s{}"]
+EVERY_BYTE = [bytes([byte]) for byte in range(1, 256) if byte not in b"./"]
 
 WORK = None  # The scratch folder, a Path.
 TOOL = None  # The built program.
@@ -168,11 +170,6 @@ def make_files(folder, names):
 
 # WHAT THE TOOL PRINTS
 
-def names_in(text):
-    """The quoted names. The tool escapes bytes as Python does."""
-    return [literal_eval(f"b{name}") for name in re.findall(QUOTED, text)]
-
-
 def steps_in(text):
     """The steps of a printed plan. Every character of the text has to be as it should."""
     if text == NOTHING_TO_DO + DRY_RUN:
@@ -281,16 +278,12 @@ class Plans(ToolTest):
 
 class OddNames(ToolTest):
     def test_odd_names(self):
-        names = [b"-x", b"--apply", b"--", b"new\nline", b"\n", b"tab\t", b" ", b"  ", b"...",
-                 b"\xff\xfe", "\u00e9\u202e".encode(), b"\x1b[31mred", b"\\n", b'"', b'" -> "', b"'",
-                 b"\\", b"n" * 255, b"\xff" * 255, b"*", b"$(x)", b"%s{}"]
-        make_files(self.folder, names)
-        self.assert_plan(list(zip(names, names[1:] + names[:1])))
+        make_files(self.folder, ODD_NAMES)
+        self.assert_plan(list(zip(ODD_NAMES, ODD_NAMES[1:] + ODD_NAMES[:1])))
 
     def test_every_byte(self):
-        names = [bytes([byte]) for byte in range(1, 256) if byte not in b"./"]
-        make_files(self.folder, names)
-        self.assert_plan(list(zip(names, names[1:] + names[:1])))
+        make_files(self.folder, EVERY_BYTE)
+        self.assert_plan(list(zip(EVERY_BYTE, EVERY_BYTE[1:] + EVERY_BYTE[:1])))
 
     def test_escapes(self):
         name = b"\x1b[2J\t\n\r\x7f\xc3\xa9 \"'\\"

@@ -37,14 +37,13 @@ import shutil
 import signal
 import subprocess
 import sys
-from ast import literal_eval
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from queue import SimpleQueue
 from typing import NamedTuple
 
-from check_plan import check_plan, is_valid
+from check_plan import check_plan, is_valid, names_in
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / ".cache/planted-bugs"
@@ -299,11 +298,6 @@ def problems_of(names, requests, candidates, answer):
         if reason[1] != first:
             return [f"{reason}, but the first bad request is {first}"]
     return []
-
-
-def names_in(text):
-    """The quoted names in what an example prints. Rattle escapes bytes as Python does."""
-    return [literal_eval(f"b{name}") for name in re.findall(r'"(?:[^"\\]|\\.)*"', text)]
 
 
 def pairs_in(text):
