@@ -1,0 +1,33 @@
+//! What the planner takes and returns.
+
+/// The bytes of a file name.
+pub type Name = Vec<u8>;
+
+/// The user's wish that the file `from` be called `to`.
+#[derive(Drop)]
+pub struct Request {
+    pub from: Name,
+    pub to: Name,
+}
+
+/// One rename to carry out.
+#[derive(Drop)]
+pub struct Step {
+    pub from: Name,
+    pub to: Name,
+}
+
+/// Why the planner refuses. `first`, `second` and `holder` are positions in the
+/// folder list. `at` and `other` are positions in the request list, except in
+/// `InvalidExisting`, where `at` is a position in the folder list.
+#[derive(Drop)]
+pub enum Refusal {
+    DuplicateExisting { first: usize, second: usize },
+    InvalidExisting { at: usize },
+    InvalidRequest { at: usize },
+    SourceMissing { at: usize },
+    SourceTwice { at: usize, other: usize },
+    TargetTwice { at: usize, other: usize },
+    TargetTaken { at: usize, holder: usize },
+    NoFreeTemporary,
+}

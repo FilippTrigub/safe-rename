@@ -1,0 +1,165 @@
+-- What the planner promises, in terms of these definitions. The proofs take this page on
+-- trust, so please read it. Each formal line has a plain sentence above it.
+--
+-- The model leaves out:
+--   * other programs that change the folder while the plan runs,
+--   * a crash or a power cut between two steps,
+--   * bugs in Rattle itself.
+-- It also takes the folder list as given, and says nothing about whether the tool lists the
+-- folder completely or carries out the steps as planned.
+
+from Rattle.renamer.types use
+    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing, SourceTwice,
+    TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request, model-Step as Step
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, not, take, true, ℕ,
+    ◌&&◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, ◌||◌
+from native.List use get_elem?
+from std.List use map
+
+-- NAMES AND FOLDERS
+
+-- A name is a list of bytes.
+abbrev pub Name : Type 0
+Name = List ℕ
+
+-- A folder is the list of its current names. A file is known by its position in that list.
+abbrev pub Folder : Type 0
+Folder = List Name
+
+-- `At list i item`: the list has a position `i`, counted from 0, and `item` stands there.
+abbrev pub At : {A : Type 0} → List A → ℕ → A → Type 0
+At list i item = get_elem? list i ≡ Some item
+
+-- Two names are the same if they have the same bytes in the same order.
+abbrev pub same : Name → Name → Bool
+same [] [] = true
+same (a ∷ rest) (b ∷ others) = eqb a b && same rest others
+same _ _ = false
+
+-- `contains names name`: the name occurs in the list.
+abbrev pub contains : List Name → Name → Bool
+contains [] _ = false
+contains (first ∷ rest) name = same first name || contains rest name
+
+-- No name occurs twice.
+abbrev pub distinct : List Name → Bool
+distinct [] = true
+distinct (first ∷ rest) = not (contains rest first) && distinct rest
+
+-- `has byte name`: the byte occurs in the name.
+abbrev pub has : ℕ → Name → Bool
+has _ [] = false
+has byte (first ∷ rest) = eqb first byte || has byte rest
+
+-- A valid name has 1 to 255 bytes, no NUL, no `/`, and is not `.` or `..`.
+abbrev pub valid : Name → Bool
+valid name =
+    leb 1 (length name) && leb (length name) 255 && not (has 0 name) && not (has b'/' name)
+      && not (same name (b'.' ∷ [])) && not (same name (b'.' ∷ b'.' ∷ []))
+
+-- RUNNING STEPS
+
+-- A step puts its new name where its old name stands. All other entries stay as they are.
+abbrev pub replace : Step → Folder → Folder
+replace step = map (λ name. cond (same name step.from) step.to name)
+
+-- A step may run if no name occurs twice, its old name is there, and its new name is not.
+abbrev pub may_run : Step → Folder → Bool
+may_run step folder =
+    distinct folder && contains folder step.from && not (contains folder step.to)
+
+-- Steps run in order, each on the folder that the one before left. If one may not run, all fails.
+abbrev pub run : List Step → Folder → Option Folder
+run [] folder = Some folder
+run (step ∷ rest) folder = cond (may_run step folder) (run rest (replace step folder)) None
+
+-- WHAT THE USER ASKED FOR
+
+-- The names that the user wants to rename.
+abbrev pub sources : List Request → List Name
+sources = map (λ request. request.from)
+
+-- The names that the user wants files to have.
+abbrev pub targets : List Request → List Name
+targets = map (λ request. request.to)
+
+-- The name wanted for a file: the target of the first request for it, or else its own name.
+abbrev pub wanted : List Request → Name → Name
+wanted [] name = name
+wanted (request ∷ rest) name = cond (same name request.from) request.to (wanted rest name)
+
+-- The folder asked for: every file, in its old position, under the name wanted for it.
+abbrev pub renamed : List Request → Folder → Folder
+renamed requests = map (wanted requests)
+
+-- A name is unclaimed if it was not in the folder at the start and is nobody's target.
+-- So an unclaimed name that a file has during the plan is a temporary name.
+abbrev pub unclaimed : Folder → List Request → Name → Bool
+unclaimed names requests name =
+    not (contains names name) && not (contains (targets requests) name)
+
+-- WHAT A PLAN PROMISES
+
+-- Every request is met: the file it names was there, and has the requested name at the end.
+abbrev pub EveryRequestMet : Folder → List Request → Type 0
+EveryRequestMet names requests =
+    (j : ℕ) (request : Request) → At requests j request →
+      (i : ℕ) × At names i request.from × At (renamed requests names) i request.to
+
+-- Take any step, and the folder `now` just before it. The step moves a file `i` that some
+-- request named at the start, and gives it that request's target or an unclaimed name.
+abbrev pub OnlyRequestedMoves : Folder → List Request → List Step → Type 0
+OnlyRequestedMoves names requests steps =
+    (k : ℕ) (step : Step) (now : Folder) →
+      At steps k step → run (take k steps) names ≡ Some now →
+      (i : ℕ) × (j : ℕ) × (request : Request) ×
+        At now i step.from × At requests j request × At names i request.from ×
+        ((step.to ≡ request.to) ⊎ (unclaimed names requests step.to ≡ true))
+
+-- Both names in every step are valid.
+abbrev pub OnlyValidNames : List Step → Type 0
+OnlyValidNames steps =
+    (k : ℕ) (step : Step) → At steps k step →
+      (valid step.from ≡ true) × (valid step.to ≡ true)
+
+-- After any first part of the plan, two files under unclaimed names are the same file.
+abbrev pub AtMostOneTemporary : Folder → List Request → List Step → Type 0
+AtMostOneTemporary names requests steps =
+    (k : ℕ) (now : Folder) → run (take k steps) names ≡ Some now →
+      (i j : ℕ) (one other : Name) → At now i one → At now j other →
+      unclaimed names requests one ≡ true → unclaimed names requests other ≡ true → i ≡ j
+
+-- WHAT A REFUSAL PROMISES
+
+-- `Justified why names requests candidates`: the reason is true, and its positions exist.
+abbrev pub Justified : Refusal → Folder → List Request → List Name → Type 0
+-- The same name stands at two positions of the folder list, `first` before `second`.
+Justified (DuplicateExisting first second) names _ _ =
+    (first < second) × (name : Name) × At names first name × At names second name
+-- The name at this position of the folder list is invalid.
+Justified (InvalidExisting at) names _ _ =
+    (name : Name) × At names at name × (valid name ≡ false)
+-- This request's source or target is an invalid name.
+Justified (InvalidRequest at) _ requests _ =
+    (request : Request) × At requests at request ×
+      ((valid request.from ≡ false) ⊎ (valid request.to ≡ false))
+-- This request's source is not in the folder.
+Justified (SourceMissing at) names requests _ =
+    (request : Request) × At requests at request × (contains names request.from ≡ false)
+-- These are two different requests with the same source.
+Justified (SourceTwice at other) _ requests _ =
+    (at ≢ other) × (one : Request) × (two : Request) ×
+      At requests at one × At requests other two × (one.from ≡ two.from)
+-- These are two different requests with the same target.
+Justified (TargetTwice at other) _ requests _ =
+    (at ≢ other) × (one : Request) × (two : Request) ×
+      At requests at one × At requests other two × (one.to ≡ two.to)
+-- This request's target is the name of the file `holder`, and no request renames that file.
+Justified (TargetTaken at holder) names requests _ =
+    (request : Request) × At requests at request × At names holder request.to ×
+      (contains (sources requests) request.to ≡ false)
+-- Every candidate for a temporary name is invalid or claimed.
+Justified NoFreeTemporary names requests candidates =
+    (i : ℕ) (candidate : Name) → At candidates i candidate →
+      (valid candidate ≡ false) ⊎ (unclaimed names requests candidate ≡ false)
