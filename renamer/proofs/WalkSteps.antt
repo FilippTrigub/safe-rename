@@ -1,0 +1,355 @@
+-- The steps for a whole walk run, and carry out just the requests on its path.
+
+from Rattle.renamer.types use model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use
+    At, Folder, Name, contains, distinct, same, sources, targets, unclaimed, valid
+from Rattle.renamer.crate.proofs.Emits use
+    PicksOne, marked, marked_before, marked_first, marked_kept, marked_on, marked_only,
+    marked_other, length_marked, move, one_aside, one_step, same_flags, step_is, step_of,
+    target_free, temporary_free
+from Rattle.renamer.crate.proofs.Names use at_map, contains_at, from_map, same_equal, same_self
+from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Rattle.renamer.crate.proofs.Runs use OneTemporary, Runs, runs_append, runs_distinct
+from Rattle.renamer.crate.proofs.Spots use Fits, place, place_of, place_other, spot
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, refl, true, ℕ, ⊤,
+    ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set, at_set_other, at_set_same, has_some, same_or_not
+from native.List use length-set, set
+from std.List use map, map-append, reverse, reverse-cons
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- What the contract of `blockers` says.
+abbrev pub Blocked : List Request → List (Option ℕ) → Type 0
+Blocked requests blocked_by =
+    (i j : ℕ) → At blocked_by i (Some j) → (name : Name) ×
+      At (targets requests) i name × At (sources requests) j name
+
+abbrev pub NotBlocked : List Request → List (Option ℕ) → Type 0
+NotBlocked requests blocked_by =
+    (i : ℕ) (name : Name) → At blocked_by i None → At (targets requests) i name →
+      contains (sources requests) name ≡ false
+
+-- Nothing blocks the last request on the path, or only a request that is done.
+abbrev pub FreeEnd : List (Option ℕ) → List Bool → List ℕ → Type 0
+FreeEnd blocked_by done path =
+    (i j : ℕ) → i + 1 ≡ length path → At path i j →
+      At blocked_by j None ⊎ ((b : ℕ) × At blocked_by j (Some b) × At done b true)
+
+-- The start blocks the last request.
+abbrev pub Closes : List (Option ℕ) → ℕ → List ℕ → Type 0
+Closes blocked_by start path =
+    (i j : ℕ) → i + 1 ≡ length path → At path i j → At blocked_by j (Some start)
+
+-- Whoever holds the target of the path's first request is done, once the rest of the path is.
+blocker_done : (names : Folder) (requests : List Request) (temporary : Name)
+    (blocked_by : List (Option ℕ)) (done : List Bool) (j : ℕ) (request : Request) (rest : List ℕ) →
+    Fits names requests temporary → length blocked_by ≡ length requests →
+    length done ≡ length requests →
+    Blocked requests blocked_by → NotBlocked requests blocked_by → At requests j request →
+    ((i k : ℕ) → At rest i k → k < length requests) →
+    EachBlocksNext blocked_by (j ∷ rest) → FreeEnd blocked_by done (j ∷ rest) →
+    (k : ℕ) → At (sources requests) k request.to → At (marked done rest) k true
+blocker_done names requests temporary blocked_by done j request rest fits long long' blocked
+    not_blocked there exist each end k source =
+    let (found, is) = has_some blocked_by j (omega (at_bound requests j there, long)) in
+    go found is rest exist each end
+  where
+    target : At (targets requests) j request.to
+    target = at_map (λ r. r.to) requests j request there
+    -- If `b` blocks the request, then `b` is `k`.
+    only : (b : ℕ) → At blocked_by j (Some b) → b ≡ k
+    only b is =
+        let (name, to, from) = blocked j b is in
+        fits.sources_differ b k request.to
+          (subst (At (sources requests) b) (some_injective (sym to ∙ target)) from) source
+    go : (found : Option ℕ) → At blocked_by j found → (rest : List ℕ) →
+        ((i k : ℕ) → At rest i k → k < length requests) →
+        EachBlocksNext blocked_by (j ∷ rest) → FreeEnd blocked_by done (j ∷ rest) →
+        At (marked done rest) k true
+    go None is rest exist each end =
+        absurd (grind_qf only (not_blocked j request.to is target,
+          contains_source))
+      where
+        contains_source : contains (sources requests) request.to ≡ true
+        contains_source = contains_at (sources requests) k request.to source
+    go (Some b) is [] exist each end = elim (end 0 j refl refl) [
+        inl none ↦ absurd (grind_qf only (none, is))
+      | inr (b', is', state) ↦ subst (λ n. At done n true) (only b' is') state ]
+    go (Some b) is (next ∷ rest) exist each end =
+        subst (λ n. At (marked done (next ∷ rest)) n true)
+          (only next (each 0 j next refl refl))
+          (marked_first done next rest (omega (exist 0 next refl, long')))
+
+-- THE STEPS OF A PATH, FROM ITS END BACKWARDS
+
+-- Each request on the path can run once those after it have.
+abbrev pub Ready : List Request → (Name → Bool) → List Bool → List ℕ → Type 0
+Ready requests aside done [] = ⊤
+Ready requests aside done (j ∷ rest) =
+    ((request : Request) × At requests j request × (aside request.from ≡ false) ×
+      At (marked done rest) j false ×
+      ((k : ℕ) → At (sources requests) k request.to → At (marked done rest) k true)) ×
+    Ready requests aside done rest
+
+each_later : (blocked_by : List (Option ℕ)) (j : ℕ) (rest : List ℕ) →
+    EachBlocksNext blocked_by (j ∷ rest) → EachBlocksNext blocked_by rest
+each_later blocked_by j rest each i k next one two =
+    let index : suc (i + 1) ≡ suc i + 1 = omega in
+    each (suc i) k next one (subst (λ n. At (j ∷ rest) n next) index two)
+
+ready : (names : Folder) (requests : List Request) (temporary : Name) (aside : Name → Bool)
+    (blocked_by : List (Option ℕ)) (done : List Bool) (path : List ℕ) →
+    Fits names requests temporary → length blocked_by ≡ length requests →
+    length done ≡ length requests →
+    Blocked requests blocked_by → NotBlocked requests blocked_by →
+    ((i j : ℕ) → At path i j → j < length requests) →
+    EachBlocksNext blocked_by path → NoRepeats path → NoneDone done path →
+    FreeEnd blocked_by done path →
+    ((i j : ℕ) (request : Request) → At path i j → At requests j request →
+      aside request.from ≡ false) →
+    Ready requests aside done path
+ready names requests temporary aside blocked_by done [] fits long long' blocked not_blocked exist
+    each single fresh end here = tt
+ready names requests temporary aside blocked_by done (j ∷ rest) fits long long' blocked not_blocked
+    exist each single fresh end here =
+    let (request, there) = has_some requests j (exist 0 j refl) in
+    ((request, there, here 0 j request refl there,
+        marked_other done rest j false (λ i again. absurd (omega (single 0 (suc i) j refl again)))
+          (fresh 0 j refl),
+        blocker_done names requests temporary blocked_by done j request rest fits long long' blocked
+          not_blocked there (λ i. exist (suc i)) each end),
+      ready names requests temporary aside blocked_by done rest fits long long' blocked not_blocked
+        (λ i. exist (suc i))
+        (each_later blocked_by j rest each)
+        (λ i k n one two. omega (single (suc i) (suc k) n one two))
+        (λ i. fresh (suc i))
+        (λ i k last. end (suc i) k (omega last))
+        (λ i. here (suc i)))
+
+-- The first request on the path runs last.
+one_more : (names : Folder) (requests : List Request) (temporary : Name)
+    (aside : Name → Bool) (done : List Bool) (j : ℕ) (request : Request) (rest : List ℕ) →
+    Fits names requests temporary → length done ≡ length requests → PicksOne aside →
+    At requests j request → aside request.from ≡ false → At (marked done rest) j false →
+    ((k : ℕ) → At (sources requests) k request.to → At (marked done rest) k true) →
+    Runs names requests (map (step_of requests) (reverse rest))
+      (map (spot aside temporary requests done) names)
+      (map (spot aside temporary requests (marked done rest)) names) →
+    Runs names requests (map (step_of requests) (reverse (j ∷ rest)))
+      (map (spot aside temporary requests done) names)
+      (map (spot aside temporary requests (marked done (j ∷ rest))) names)
+one_more names requests temporary aside done j request rest fits long picks there not_aside undone
+    blocker earlier =
+    subst (λ steps. Runs names requests steps (at done) (at (marked done (j ∷ rest))))
+      (sym (ap (map (step_of requests)) (reverse-cons j rest)
+        ∙ map-append (step_of requests) (reverse rest) [ j ]
+        ∙ ap (λ s. map (step_of requests) (reverse rest) ++ [ s ]) (step_is requests j request there)))
+      (runs_append names requests (map (step_of requests) (reverse rest))
+        [ move request.from request.to ] (at done) (at before) (at (marked done (j ∷ rest)))
+        earlier last)
+  where
+    at : List Bool → Folder
+    at flags = map (spot aside temporary requests flags) names
+    before : List Bool
+    before = marked done rest
+    long' : length before ≡ length requests
+    long' = length_marked done rest ∙ long
+    long'' : length (set before j true) ≡ length requests
+    long'' = length-set before j true ∙ long'
+    last : Runs names requests [ move request.from request.to ] (at before)
+        (at (marked done (j ∷ rest)))
+    last =
+        let (old, new) = fits.good j request there in
+        one_step names requests temporary (spot aside temporary requests before)
+          (spot aside temporary requests (set before j true)) j request
+          (move request.from request.to) fits there
+          (ap (λ b. cond b temporary (place requests before request.from)) not_aside
+            ∙ place_of requests before j request false fits.sources_differ long' there undone)
+          (ap (λ b. cond b temporary (place requests (set before j true) request.from)) not_aside
+            ∙ place_of requests (set before j true) j request true fits.sources_differ long'' there
+              (at_set_same before j true (at_bound before j undone)))
+          (λ name differ. ap (λ n. cond (aside name) temporary n)
+            (place_other requests before j request true name there differ))
+          (runs_distinct names requests (map (step_of requests) (reverse rest)) (at done)
+            (at before) earlier)
+          (target_free names requests temporary aside before j request fits long' there
+            (λ is. absurd (grind_qf only (is, undone))) blocker)
+          (inl refl) old new
+          (one_aside names requests temporary aside before fits.once long' picks)
+          (one_aside names requests temporary aside (set before j true) fits.once long'' picks)
+
+path_runs : (names : Folder) (requests : List Request) (temporary : Name)
+    (aside : Name → Bool) (done : List Bool) (path : List ℕ) →
+    Fits names requests temporary → length done ≡ length requests → PicksOne aside →
+    distinct (map (spot aside temporary requests done) names) ≡ true →
+    Ready requests aside done path →
+    Runs names requests (map (step_of requests) (reverse path))
+      (map (spot aside temporary requests done) names)
+      (map (spot aside temporary requests (marked done path)) names)
+path_runs names requests temporary aside done [] fits long picks once _ =
+    (refl, once, one_aside names requests temporary aside done fits.once long picks)
+path_runs names requests temporary aside done (j ∷ rest) fits long picks once
+    ((request, there, not_aside, undone, blocker), others) =
+    one_more names requests temporary aside done j request rest fits long picks there not_aside
+      undone blocker (path_runs names requests temporary aside done rest fits long picks once others)
+
+-- THE TWO KINDS OF WALK
+
+-- What the contracts of `walk` and `mark` say of a path. `done'` is what is done after it.
+pub record Walked (requests : List Request) (blocked_by : List (Option ℕ)) (done done' : List Bool)
+    (path : List ℕ) : Type 0 where
+  pub long : length blocked_by ≡ length requests
+  pub long_done : length done ≡ length requests
+  pub long_after : length done' ≡ length requests
+  pub blocked : Blocked requests blocked_by
+  pub not_blocked : NotBlocked requests blocked_by
+  pub exist : (i j : ℕ) → At path i j → j < length requests
+  pub each : EachBlocksNext blocked_by path
+  pub single : NoRepeats path
+  pub fresh : NoneDone done path
+  pub marks : (j : ℕ) → At done j true ⊎ ((i : ℕ) × At path i j) → At done' j true
+  pub marks_no_other : (j : ℕ) → At done' j true → At done j true ⊎ ((i : ℕ) × At path i j)
+
+after_is : (requests : List Request) (blocked_by : List (Option ℕ)) (done done' : List Bool)
+    (path : List ℕ) → Walked requests blocked_by done done' path → marked done path ≡ done'
+after_is requests blocked_by done done' path walked =
+    same_flags (marked done path) done'
+      (length_marked done path ∙ walked.long_done ∙ sym walked.long_after)
+      (λ j is. walked.marks j (marked_only done path j is))
+      (λ j is. elim (walked.marks_no_other j is) [
+          inl was ↦ marked_kept done path j was
+        | inr (i, there) ↦
+            marked_on done path (λ i j there. omega (walked.exist i j there, walked.long_done))
+              i j there ])
+
+pub chain_runs : (names : Folder) (requests : List Request) (temporary : Name)
+    (blocked_by : List (Option ℕ)) (done done' : List Bool) (path : List ℕ) →
+    Fits names requests temporary → Walked requests blocked_by done done' path →
+    FreeEnd blocked_by done path → distinct (map (place requests done) names) ≡ true →
+    Runs names requests (map (step_of requests) (reverse path))
+      (map (place requests done) names) (map (place requests done') names)
+chain_runs names requests temporary blocked_by done done' path fits walked end once =
+    subst (λ flags. Runs names requests (map (step_of requests) (reverse path))
+        (map (place requests done) names) (map (place requests flags) names))
+      (after_is requests blocked_by done done' path walked)
+      (path_runs names requests temporary (λ _. false) done path fits walked.long_done
+        (λ one other is is'. absurd grind_qf) once
+        (ready names requests temporary (λ _. false) blocked_by done path fits walked.long
+          walked.long_done walked.blocked walked.not_blocked walked.exist walked.each walked.single
+          walked.fresh end (λ i j request one two. refl)))
+
+-- In a cycle the first file steps aside, the others run as a chain, and then it takes its target.
+pub cycle_runs : (names : Folder) (requests : List Request) (temporary : Name)
+    (blocked_by : List (Option ℕ)) (done done' : List Bool) (start : ℕ) (rest : List ℕ)
+    (first : Request) →
+    Fits names requests temporary → Walked requests blocked_by done done' (start ∷ rest) →
+    Closes blocked_by start (start ∷ rest) → At requests start first →
+    distinct (map (place requests done) names) ≡ true →
+    Runs names requests
+      (move first.from temporary ∷ (map (step_of requests) (reverse rest)
+        ++ [ move temporary first.to ]))
+      (map (place requests done) names) (map (place requests done') names)
+cycle_runs names requests temporary blocked_by done done' start rest first fits walked closes there
+    once =
+    runs_append names requests [ move first.from temporary ]
+      (map (step_of requests) (reverse rest) ++ [ move temporary first.to ])
+      (at done) (away begun) (at done') leaves
+      (runs_append names requests (map (step_of requests) (reverse rest))
+        [ move temporary first.to ] (away begun) (away ended) (at done') others returns)
+  where
+    aside : Name → Bool
+    aside name = same name first.from
+    at : List Bool → Folder
+    at flags = map (place requests flags) names
+    away : List Bool → Folder
+    away flags = map (spot aside temporary requests flags) names
+    -- The first request counts as done from the start. While its file is aside, that has no effect.
+    begun : List Bool
+    begun = set done start true
+    ended : List Bool
+    ended = marked begun rest
+    long_begun : length begun ≡ length requests
+    long_begun = length-set done start true ∙ walked.long_done
+    long_ended : length ended ≡ length requests
+    long_ended = length_marked begun rest ∙ long_begun
+    first_begun : At begun start true
+    first_begun =
+        at_set_same done start true (omega (at_bound requests start there, walked.long_done))
+    first_ended : At ended start true
+    first_ended = marked_kept begun rest start first_begun
+    picks : PicksOne aside
+    picks one other is is' =
+        same_equal one first.from is ∙ sym (same_equal other first.from is')
+    is_aside : aside first.from ≡ true
+    is_aside = same_self first.from
+    end : FreeEnd blocked_by begun (start ∷ rest)
+    end i j last here = inr (start, closes i j last here, first_begun)
+    names_valid : (valid first.from ≡ true) × (valid first.to ≡ true)
+    names_valid = fits.good start first there
+    leaves : Runs names requests [ move first.from temporary ] (at done) (away begun)
+    leaves =
+        one_step names requests temporary (place requests done)
+          (spot aside temporary requests begun) start first (move first.from temporary) fits there
+          (place_of requests done start first false fits.sources_differ walked.long_done there
+            (walked.fresh 0 start refl))
+          (ap (λ b. cond b temporary (place requests begun first.from)) is_aside)
+          (λ name differ. ap (λ b. cond b temporary (place requests begun name)) differ
+            ∙ place_other requests done start first true name there differ)
+          once
+          (temporary_free names requests temporary done fits walked.long_done)
+          (inr fits.free_temporary) (names_valid.0) fits.good_temporary
+          (one_aside names requests temporary (λ _. false) done fits.once walked.long_done
+            (λ one other is is'. absurd grind_qf))
+          (one_aside names requests temporary aside begun fits.once long_begun picks)
+    others : Runs names requests (map (step_of requests) (reverse rest)) (away begun) (away ended)
+    others =
+        path_runs names requests temporary aside begun rest fits long_begun picks
+          (runs_distinct names requests [ move first.from temporary ] (at done) (away begun) leaves)
+          (ready names requests temporary aside blocked_by begun rest fits walked.long long_begun
+            walked.blocked walked.not_blocked (λ i. walked.exist (suc i))
+            (each_later blocked_by start rest walked.each)
+            (λ i k j one two. omega (walked.single (suc i) (suc k) j one two))
+            (λ i j here. at_set_other done start j true
+                (λ equal. absurd (omega (walked.single (suc i) 0 j here (ap Some (sym equal)))))
+              ∙ walked.fresh (suc i) j here)
+            (λ i j last here. end (suc i) j (omega last) here)
+            not_first)
+      where
+        not_first : (i j : ℕ) (request : Request) → At rest i j → At requests j request →
+            aside request.from ≡ false
+        not_first i j request here at_j = go (aside request.from) refl
+          where
+            go : (b : Bool) → aside request.from ≡ b → aside request.from ≡ false
+            go false is = is
+            go true is =
+                let equal : j ≡ start =
+                    fits.sources_differ j start first.from
+                      (subst (At (sources requests) j) (same_equal request.from first.from is)
+                        (at_map (λ r. r.from) requests j request at_j))
+                      (at_map (λ r. r.from) requests start first there) in
+                absurd (omega (walked.single (suc i) 0 j here (ap Some (sym equal))))
+    returns : Runs names requests [ move temporary first.to ] (away ended) (at done')
+    returns =
+        subst (λ flags. Runs names requests [ move temporary first.to ] (away ended) (at flags))
+          (marked_before done start rest
+            ∙ after_is requests blocked_by done done' (start ∷ rest) walked)
+          (one_step names requests temporary (spot aside temporary requests ended)
+            (place requests ended) start first (move temporary first.to) fits there
+            (ap (λ b. cond b temporary (place requests ended first.from)) is_aside)
+            (place_of requests ended start first true fits.sources_differ long_ended there
+              first_ended)
+            (λ name differ. sym (ap (λ b. cond b temporary (place requests ended name)) differ))
+            (runs_distinct names requests (map (step_of requests) (reverse rest)) (away begun)
+              (away ended) others)
+            (target_free names requests temporary aside ended start first fits long_ended there
+              (λ _. is_aside)
+              (blocker_done names requests temporary blocked_by begun start first rest fits
+                walked.long long_begun walked.blocked walked.not_blocked there
+                (λ i. walked.exist (suc i)) walked.each end))
+            (inl refl) fits.good_temporary (names_valid.1)
+            (one_aside names requests temporary aside ended fits.once long_ended picks)
+            (one_aside names requests temporary (λ _. false) ended fits.once long_ended
+              (λ one other is is'. absurd grind_qf)))

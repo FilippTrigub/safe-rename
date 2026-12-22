@@ -1,0 +1,100 @@
+-- What it means that steps run well, and why this gives the lines of the contract of `plan`.
+
+from Rattle.renamer.types use model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use
+    At, AtMostOneTemporary, Folder, OnlyRequestedMoves, OnlyValidNames, distinct, may_run, replace,
+    run, unclaimed, valid
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, refl, take, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Two files under unclaimed names are the same file.
+abbrev pub OneTemporary : Folder → List Request → Folder → Type 0
+OneTemporary names requests now =
+    (i j : ℕ) (one other : List ℕ) → At now i one → At now j other →
+      unclaimed names requests one ≡ true → unclaimed names requests other ≡ true → i ≡ j
+
+-- The step moves a file that some request named, to that request's target or an unclaimed name.
+abbrev pub GoodMove : Folder → List Request → Step → Folder → Type 0
+GoodMove names requests step now =
+    (i : ℕ) × (j : ℕ) × (request : Request) ×
+      At now i step.from × At requests j request × At names i request.from ×
+      ((step.to ≡ request.to) ⊎ (unclaimed names requests step.to ≡ true))
+
+-- `Runs names requests steps now later`: the steps run from the folder `now`, and leave the folder
+-- `later`. On the way, all that the contract of `plan` says of the single steps holds.
+abbrev pub Runs : Folder → List Request → List Step → Folder → Folder → Type 0
+Runs names requests [] now later =
+    (now ≡ later) × (distinct now ≡ true) × OneTemporary names requests now
+Runs names requests (step ∷ rest) now later =
+    (may_run step now ≡ true) × OneTemporary names requests now ×
+      GoodMove names requests step now × (valid step.from ≡ true) × (valid step.to ≡ true) ×
+      Runs names requests rest (replace step now) later
+
+pub runs_append : (names : Folder) (requests : List Request) (one two : List Step)
+    (now middle later : Folder) →
+    Runs names requests one now middle → Runs names requests two middle later →
+    Runs names requests (one ++ two) now later
+runs_append names requests [] two now middle later (same, _, _) then =
+    subst (λ folder. Runs names requests two folder later) (sym same) then
+runs_append names requests (step ∷ rest) two now middle later (may, once, move, old, new, runs) then =
+    (may, once, move, old, new,
+      runs_append names requests rest two (replace step now) middle later runs then)
+
+-- No name occurs twice in the folder that the steps leave.
+pub runs_distinct : (names : Folder) (requests : List Request) (steps : List Step)
+    (now later : Folder) → Runs names requests steps now later → distinct later ≡ true
+runs_distinct names requests [] now later (same, once, _) =
+    subst (λ folder. distinct folder ≡ true) same once
+runs_distinct names requests (step ∷ rest) now later (_, _, _, _, _, runs) =
+    runs_distinct names requests rest (replace step now) later runs
+
+pub runs_run : (names : Folder) (requests : List Request) (steps : List Step)
+    (now later : Folder) → Runs names requests steps now later → run steps now ≡ Some later
+runs_run names requests [] now later (same, _, _) = ap Some same
+runs_run names requests (step ∷ rest) now later (may, _, _, _, _, runs) =
+    ap (λ b. cond b (run rest (replace step now)) None) may
+      ∙ runs_run names requests rest (replace step now) later runs
+
+-- A folder that is reached through a step that may run is reached by the steps after it.
+after_step : (may : Bool) (then : Option Folder) (now : Folder) →
+    may ≡ true → cond may then None ≡ Some now → then ≡ Some now
+after_step may then now is reached = ap (λ b. cond b then None) (sym is) ∙ reached
+
+pub runs_moves : (names : Folder) (requests : List Request) (steps : List Step)
+    (start later : Folder) → Runs names requests steps start later →
+    (k : ℕ) (step : Step) (now : Folder) → At steps k step →
+    run (take k steps) start ≡ Some now → GoodMove names requests step now
+runs_moves names requests [] start later runs k step now there reached = absurd grind_qf
+runs_moves names requests (first ∷ rest) start later (_, _, move, _, _, _) zero step now there
+    reached =
+    subst (λ folder. GoodMove names requests step folder) (some_injective reached)
+      (subst (λ s. GoodMove names requests s start) (some_injective there) move)
+runs_moves names requests (first ∷ rest) start later (may, _, _, _, _, runs) (suc k) step now there
+    reached =
+    runs_moves names requests rest (replace first start) later runs k step now there
+      (after_step (may_run first start) (run (take k rest) (replace first start)) now may reached)
+
+pub runs_valid : (names : Folder) (requests : List Request) (steps : List Step)
+    (start later : Folder) → Runs names requests steps start later → OnlyValidNames steps
+runs_valid names requests [] start later runs k step there = absurd grind_qf
+runs_valid names requests (first ∷ rest) start later (_, _, _, old, new, _) zero step there =
+    subst (λ s. (valid s.from ≡ true) × (valid s.to ≡ true)) (some_injective there) (old, new)
+runs_valid names requests (first ∷ rest) start later (_, _, _, _, _, runs) (suc k) step there =
+    runs_valid names requests rest (replace first start) later runs k step there
+
+pub runs_one : (names : Folder) (requests : List Request) (steps : List Step)
+    (start later : Folder) → Runs names requests steps start later →
+    (k : ℕ) (now : Folder) → run (take k steps) start ≡ Some now →
+    OneTemporary names requests now
+runs_one names requests [] start later (_, _, once) zero now reached =
+    subst (OneTemporary names requests) (some_injective reached) once
+runs_one names requests [] start later (_, _, once) (suc k) now reached =
+    subst (OneTemporary names requests) (some_injective reached) once
+runs_one names requests (first ∷ rest) start later (_, once, _, _, _, _) zero now reached =
+    subst (OneTemporary names requests) (some_injective reached) once
+runs_one names requests (first ∷ rest) start later (may, _, _, _, _, runs) (suc k) now reached =
+    runs_one names requests rest (replace first start) later runs k now
+      (after_step (may_run first start) (run (take k rest) (replace first start)) now may reached)

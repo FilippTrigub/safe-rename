@@ -14,6 +14,13 @@ pub mod Names
 pub mod Requests
 -- What holds of the path of a walk, and why a walk ends.
 pub mod Paths
+-- What it means that steps run well: every line of the contract about the steps, in one place.
+pub mod Runs
+-- The folder on the way, as a function of which requests are done.
+pub mod Spots
+-- Why the target of a request is free when it runs, and why the steps for a whole walk run.
+pub mod Emits
+pub mod WalkSteps
 -- The answers to goals: about the checks, about the walks, and about `plan` itself.
 pub mod Refusals
 pub mod Walks

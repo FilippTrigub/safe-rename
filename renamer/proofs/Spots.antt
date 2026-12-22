@@ -1,0 +1,269 @@
+-- The folder on the way, as a function of which requests are done, and what one step does to it.
+
+from Rattle.renamer.types use model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use
+    At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed,
+    valid, wanted
+from Rattle.renamer.crate.proofs.Names use
+    absent, at_map, contains_at, distinct_if, distinct_only_if, from_map, same_equal, same_self
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, not, refl, true, ℕ,
+    ◌&&◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, ◌||◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, has_some, same_or_not
+from native.List use set
+from std.List use map
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- WHERE A FILE IS
+
+-- The name that a file has once some requests are done: its target if its request is done, and
+-- its old name otherwise.
+abbrev pub place : List Request → List Bool → Name → Name
+place [] _ name = name
+place (_ ∷ _) [] name = name
+place (request ∷ rest) (is ∷ done) name =
+    cond (same name request.from) (cond is request.to name) (place rest done name)
+
+-- The same, but the files that `aside` picks have the temporary name.
+abbrev pub spot : (Name → Bool) → Name → List Request → List Bool → Name → Name
+spot aside temporary requests done name =
+    cond (aside name) temporary (place requests done name)
+
+-- What `plan` knows of a batch once its checks have passed.
+pub record Fits (names : Folder) (requests : List Request) (temporary : Name) : Type 0 where
+  pub once : distinct names ≡ true
+  pub exist : (i : ℕ) (name : Name) → At (sources requests) i name → contains names name ≡ true
+  pub leave : (i : ℕ) (name : Name) → At (targets requests) i name →
+    contains names name ≡ true → contains (sources requests) name ≡ true
+  pub sources_differ : (i j : ℕ) (name : Name) →
+    At (sources requests) i name → At (sources requests) j name → i ≡ j
+  pub targets_differ : (i j : ℕ) (name : Name) →
+    At (targets requests) i name → At (targets requests) j name → i ≡ j
+  pub good : (i : ℕ) (request : Request) → At requests i request →
+    (valid request.from ≡ true) × (valid request.to ≡ true)
+  pub good_temporary : valid temporary ≡ true
+  pub free_temporary : unclaimed names requests temporary ≡ true
+
+-- NAMES IN LISTS
+
+pub find : (names : List Name) (name : Name) → contains names name ≡ true →
+    (i : ℕ) × At names i name
+find [] name is = absurd grind_qf
+find (first ∷ rest) name is = go (same first name) refl (find rest name)
+  where
+    go : (b : Bool) → same first name ≡ b →
+        (contains rest name ≡ true → (i : ℕ) × At rest i name) → (i : ℕ) × At (first ∷ rest) i name
+    go true equal _ = (0, ap Some (same_equal first name equal))
+    go false other later =
+        let (i, there) = later (ap (λ b. b || contains rest name) (sym other) ∙ is) in
+        (suc i, there)
+
+pub not_same : (one other : Name) → same one other ≡ false → same other one ≡ false
+not_same one other differ = go (same other one) refl
+  where
+    go : (b : Bool) → same other one ≡ b → same other one ≡ false
+    go false is = is
+    go true is =
+        let equal : other ≡ one = same_equal other one is in
+        absurd (grind_qf only (differ, subst (λ n. same n other ≡ true) equal (same_self other)))
+
+pub same_position : (names : Folder) → distinct names ≡ true →
+    (i j : ℕ) (name : Name) → At names i name → At names j name → i ≡ j
+same_position names once i j name one two =
+    let cases : (i < j) ⊎ ((j < i) ⊎ (i ≡ j)) = omega in
+    elim cases [
+        inl less ↦ absurd (distinct_only_if names once i j name less one two)
+      | inr rest ↦ elim rest [
+            inl more ↦ absurd (distinct_only_if names once j i name more two one)
+          | inr equal ↦ equal ] ]
+
+-- Two functions that agree on every name in the folder give the same folder.
+pub map_agree : (f g : Name → Name) (names : Folder) →
+    ((i : ℕ) (name : Name) → At names i name → f name ≡ g name) → map f names ≡ map g names
+map_agree f g [] agree = refl
+map_agree f g (first ∷ rest) agree =
+    ap (λ n. n ∷ map f rest) (agree 0 first refl)
+      ∙ ap (λ l. g first ∷ l) (map_agree f g rest (λ i name there. agree (suc i) name there))
+
+pub map_twice : (f g : Name → Name) (names : Folder) → map g (map f names) ≡ map (λ n. g (f n)) names
+map_twice f g [] = refl
+map_twice f g (first ∷ rest) = ap (λ l. g (f first) ∷ l) (map_twice f g rest)
+
+-- WHAT `place` GIVES
+
+-- Either a request is for this file, and decides its place, or none is, and it stays.
+abbrev pub PlacedBy : List Request → List Bool → Name → Type 0
+PlacedBy requests done name =
+    (k : ℕ) × (request : Request) × (is : Bool) × At requests k request × At done k is ×
+      (request.from ≡ name) × (place requests done name ≡ cond is request.to name)
+
+pub place_cases : (requests : List Request) (done : List Bool) (name : Name) →
+    length done ≡ length requests →
+    PlacedBy requests done name ⊎
+      ((contains (sources requests) name ≡ false) × (place requests done name ≡ name))
+place_cases [] done name long = inr (refl, refl)
+place_cases (request ∷ rest) [] name long = absurd (omega long)
+place_cases (request ∷ rest) (is ∷ done) name long =
+    go (same name request.from) refl (place_cases rest done name (omega long))
+  where
+    go : (b : Bool) → same name request.from ≡ b →
+        PlacedBy rest done name ⊎
+          ((contains (sources rest) name ≡ false) × (place rest done name ≡ name)) →
+        PlacedBy (request ∷ rest) (is ∷ done) name ⊎
+          ((contains (sources (request ∷ rest)) name ≡ false) ×
+            (place (request ∷ rest) (is ∷ done) name ≡ name))
+    go true equal _ =
+        inl (0, request, is, refl, refl, sym (same_equal name request.from equal),
+          ap (λ b. cond b (cond is request.to name) (place rest done name)) equal)
+    go false differ later =
+        let skip : place (request ∷ rest) (is ∷ done) name ≡ place rest done name =
+            ap (λ b. cond b (cond is request.to name) (place rest done name)) differ in
+        elim later [
+            inl (k, r, b, there, state, from, placed) ↦
+              inl (suc k, r, b, there, state, from, skip ∙ placed)
+          | inr (absent', placed) ↦
+              inr (ap (λ b. b || contains (sources rest) name) (not_same name request.from differ)
+                ∙ absent', skip ∙ placed) ]
+
+-- The place of a file that a request names.
+pub place_of : (requests : List Request) (done : List Bool) (j : ℕ) (request : Request) (is : Bool) →
+    ((i k : ℕ) (name : Name) → At (sources requests) i name → At (sources requests) k name → i ≡ k) →
+    length done ≡ length requests → At requests j request → At done j is →
+    place requests done request.from ≡ cond is request.to request.from
+place_of requests done j request is differ long there state =
+    let source = at_map (λ r. r.from) requests j request there in
+    elim (place_cases requests done request.from long) [
+        inl (k, r, b, there', state', from, placed) ↦
+          let equal : k ≡ j =
+              differ k j request.from
+                (subst (λ n. At (sources requests) k n) from
+                  (at_map (λ r. r.from) requests k r there')) source in
+          let which : r ≡ request =
+              some_injective (sym there' ∙ subst (λ i. At requests i request) (sym equal) there) in
+          let state_is : b ≡ is =
+              some_injective (sym state' ∙ subst (λ i. At done i is) (sym equal) state) in
+          placed ∙ ap (λ r. cond b r.to request.from) which
+            ∙ ap (λ b. cond b request.to request.from) state_is
+      | inr (nowhere, _) ↦
+          absurd (grind_qf only (nowhere,
+            contains_at (sources requests) j request.from source)) ]
+
+-- Another file stays where it is when a request becomes done.
+pub place_other : (requests : List Request) (done : List Bool) (j : ℕ) (request : Request)
+    (is : Bool) (name : Name) → At requests j request → same name request.from ≡ false →
+    place requests (set done j is) name ≡ place requests done name
+place_other [] done j request is name there differ = refl
+place_other (first ∷ rest) [] j request is name there differ = refl
+place_other (first ∷ rest) (b ∷ done) zero request is name there differ =
+    let which : same name first.from ≡ false =
+        subst (λ r. same name r.from ≡ false) (sym (some_injective there)) differ in
+    ap (λ c. cond c (cond is first.to name) (place rest done name)) which
+      ∙ sym (ap (λ c. cond c (cond b first.to name) (place rest done name)) which)
+place_other (first ∷ rest) (b ∷ done) (suc j) request is name there differ =
+    ap (λ n. cond (same name first.from) (cond b first.to name) n)
+      (place_other rest done j request is name there differ)
+
+-- Before any request is done, each file has its old name.
+pub place_none : (requests : List Request) (done : List Bool) (name : Name) →
+    ((j : ℕ) → At done j true → ⊥) → place requests done name ≡ name
+place_none [] done name none = refl
+place_none (first ∷ rest) [] name none = refl
+place_none (first ∷ rest) (true ∷ done) name none = absurd (none 0 refl)
+place_none (first ∷ rest) (false ∷ done) name none =
+    ap (λ n. cond (same name first.from) name n) (place_none rest done name (λ j. none (suc j)))
+      ∙ either (same name first.from)
+  where
+    either : (b : Bool) → cond b name name ≡ name
+    either true = refl
+    either false = refl
+
+-- Once each request is done or asks for nothing, each file has the name that is wanted for it.
+pub place_all : (requests : List Request) (done : List Bool) (name : Name) →
+    length done ≡ length requests →
+    ((j : ℕ) (request : Request) → At requests j request →
+      At done j true ⊎ (same request.from request.to ≡ true)) →
+    place requests done name ≡ wanted requests name
+place_all [] done name long all = refl
+place_all (first ∷ rest) [] name long all = absurd (omega long)
+place_all (first ∷ rest) (is ∷ done) name long all =
+    ap (λ n. cond (same name first.from) (cond is first.to name) n)
+        (place_all rest done name (omega long) (λ j. all (suc j)))
+      ∙ go (same name first.from) refl is (all 0 first refl)
+  where
+    go : (b : Bool) → same name first.from ≡ b → (is : Bool) →
+        (Some is ≡ Some true) ⊎ (same first.from first.to ≡ true) →
+        cond b (cond is first.to name) (wanted rest name) ≡ cond b first.to (wanted rest name)
+    go false _ is _ = refl
+    go true equal true _ = refl
+    go true equal false (inl never) = absurd grind_qf
+    go true equal false (inr self) =
+        same_equal name first.from equal ∙ same_equal first.from first.to self
+
+-- ONE STEP
+
+-- The step takes the file that stands at `spot`, from the folder that `f` gives to the one that `g`
+-- gives, if `g` differs from `f` only for that file.
+pub replaced : (f g : Name → Name) (names : Folder) (p : ℕ) (old : Name) (step : Step) →
+    distinct names ≡ true → distinct (map f names) ≡ true → At names p old →
+    f old ≡ step.from → g old ≡ step.to →
+    ((name : Name) → same name old ≡ false → g name ≡ f name) →
+    replace step (map f names) ≡ map g names
+replaced f g names p old step once once' there from to others =
+    map_twice f (λ n. cond (same n step.from) step.to n) names
+      ∙ map_agree (λ n. cond (same (f n) step.from) step.to (f n)) g names agree
+  where
+    agree : (i : ℕ) (name : Name) → At names i name →
+        cond (same (f name) step.from) step.to (f name) ≡ g name
+    agree i name here = go (same name old) refl
+      where
+        go : (b : Bool) → same name old ≡ b →
+            cond (same (f name) step.from) step.to (f name) ≡ g name
+        go true equal =
+            let is : name ≡ old = same_equal name old equal in
+            ap (λ b. cond b step.to (f name))
+                (ap (λ n. same n step.from) (ap f is ∙ from) ∙ same_self step.from)
+              ∙ sym (ap g is ∙ to)
+        go false differ = apart (same (f name) step.from) refl
+          where
+            apart : (b : Bool) → same (f name) step.from ≡ b →
+                cond (same (f name) step.from) step.to (f name) ≡ g name
+            apart false other = ap (λ b. cond b step.to (f name)) other ∙ sym (others name differ)
+            apart true clash =
+                let one : At (map f names) i step.from =
+                    subst (At (map f names) i) (same_equal (f name) step.from clash)
+                      (at_map f names i name here) in
+                let two : At (map f names) p step.from =
+                    subst (At (map f names) p) from (at_map f names p old there) in
+                let equal : i ≡ p = same_position (map f names) once' i p step.from one two in
+                let is : name ≡ old =
+                    some_injective (sym here ∙ subst (λ k. At names k old) (sym equal) there) in
+                absurd (grind_qf only (differ, subst (λ n. same n old ≡ true) (sym is) (same_self old)))
+
+-- A step to a name that is not there keeps the names distinct.
+pub replace_distinct : (step : Step) (now : Folder) → distinct now ≡ true →
+    contains now step.to ≡ false → distinct (replace step now) ≡ true
+replace_distinct step now once free = distinct_if (replace step now) differ
+  where
+    f : Name → Name
+    f = λ n. cond (same n step.from) step.to n
+    apart : (i j : ℕ) (one two : Name) → i < j → At now i one → At now j two →
+        (b c : Bool) → same one step.from ≡ b → same two step.from ≡ c →
+        cond b step.to one ≡ cond c step.to two → ⊥
+    apart i j one two less here there true true is is' equal =
+        distinct_only_if now once i j one less here
+          (subst (At now j) (same_equal two step.from is' ∙ sym (same_equal one step.from is)) there)
+    apart i j one two less here there true false is is' equal =
+        grind_qf only (free, contains_at now j step.to (subst (At now j) (sym equal) there))
+    apart i j one two less here there false true is is' equal =
+        grind_qf only (free, contains_at now i step.to (subst (At now i) equal here))
+    apart i j one two less here there false false is is' equal =
+        distinct_only_if now once i j one less here (subst (At now j) (sym equal) there)
+    differ : (i j : ℕ) (name : Name) → i < j →
+        At (replace step now) i name → At (replace step now) j name → ⊥
+    differ i j name less one two =
+        let (a, here, is) = from_map (λ n. cond (same n step.from) step.to n) now i name one in
+        let (b, there, is') = from_map (λ n. cond (same n step.from) step.to n) now j name two in
+        apart i j a b less here there (same a step.from) (same b step.from) refl refl (is ∙ sym is')

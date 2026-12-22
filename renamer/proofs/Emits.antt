@@ -1,0 +1,271 @@
+-- Why the steps for one walk run: when a request is about to run, its target is free.
+
+from Rattle.renamer.types use model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use
+    At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed, valid
+from Rattle.renamer.crate.proofs.Names use
+    absent, at_map, contains_at, from_map, same_equal, same_self
+from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
+from Rattle.renamer.crate.proofs.Requests use some_injective
+from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs, runs_append, runs_distinct
+from Rattle.renamer.crate.proofs.Spots use
+    Fits, find, place, place_cases, place_of, place_other, replace_distinct, replaced,
+    same_position, spot
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, not, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, ◌||◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_bound, at_set, at_set_other, at_set_same, has_some, same_or_not
+from native.List use get_or, length-set, set
+from std.List use map, map-append, reverse, reverse-cons
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- THE STEPS FOR ONE WALK
+
+-- The step for the request at position `j`. The empty request stands for a position that does not
+-- exist, and no path has one.
+abbrev pub step_of : List Request → ℕ → Step
+step_of requests j =
+    record {
+      from = (get_or requests j (record { from = []; to = [] })).from;
+      to = (get_or requests j (record { from = []; to = [] })).to;
+    }
+
+abbrev pub move : Name → Name → Step
+move old new = record { from = old; to = new }
+
+pub step_is : (requests : List Request) (j : ℕ) (request : Request) → At requests j request →
+    step_of requests j ≡ move request.from request.to
+step_is [] j request there = absurd grind_qf
+step_is (first ∷ rest) zero request there =
+    ap (λ r. move r.from r.to) (some_injective there)
+step_is (first ∷ rest) (suc j) request there = step_is rest j request there
+
+-- `done`, once the requests on the path are done too.
+abbrev pub marked : List Bool → List ℕ → List Bool
+marked done [] = done
+marked done (j ∷ rest) = set (marked done rest) j true
+
+pub length_marked : (done : List Bool) (path : List ℕ) → length (marked done path) ≡ length done
+length_marked done [] = refl
+length_marked done (j ∷ rest) =
+    length-set (marked done rest) j true ∙ length_marked done rest
+
+pub marked_other : (done : List Bool) (path : List ℕ) (j : ℕ) (is : Bool) →
+    ((i : ℕ) → At path i j → ⊥) → At done j is → At (marked done path) j is
+marked_other done [] j is absent' was = was
+marked_other done (k ∷ rest) j is absent' was =
+    at_set_other (marked done rest) k j true (λ equal. absent' 0 (ap Some (sym equal)))
+      ∙ marked_other done rest j is (λ i. absent' (suc i)) was
+
+pub marked_kept : (done : List Bool) (path : List ℕ) (j : ℕ) → At done j true →
+    At (marked done path) j true
+marked_kept done [] j was = was
+marked_kept done (k ∷ rest) j was =
+    let before = marked_kept done rest j was in
+    elim (same_or_not j k) [
+        inl equal ↦
+          subst (λ n. At (set (marked done rest) n true) j true) equal
+            (at_set_same (marked done rest) j true (at_bound (marked done rest) j before))
+      | inr differ ↦ at_set_other (marked done rest) k j true differ ∙ before ]
+
+pub marked_first : (done : List Bool) (j : ℕ) (rest : List ℕ) → j < length done →
+    At (marked done (j ∷ rest)) j true
+marked_first done j rest exists =
+    at_set_same (marked done rest) j true (omega (exists, length_marked done rest))
+
+pub marked_on : (done : List Bool) (path : List ℕ) →
+    ((i j : ℕ) → At path i j → j < length done) →
+    (i j : ℕ) → At path i j → At (marked done path) j true
+marked_on done [] exist i j there = absurd grind_qf
+marked_on done (k ∷ rest) exist zero j there =
+    subst (λ n. At (marked done (k ∷ rest)) n true) (some_injective there)
+      (marked_first done k rest (exist 0 k refl))
+marked_on done (k ∷ rest) exist (suc i) j there =
+    let before = marked_on done rest (λ i. exist (suc i)) i j there in
+    marked_kept (marked done rest) [ k ] j before
+
+pub marked_only : (done : List Bool) (path : List ℕ) (j : ℕ) → At (marked done path) j true →
+    At done j true ⊎ ((i : ℕ) × At path i j)
+marked_only done [] j is = inl is
+marked_only done (k ∷ rest) j is = elim (at_set (marked done rest) k j true is) [
+    inl (equal, _) ↦ inr (0, ap Some (sym equal))
+  | inr (_, before) ↦ elim (marked_only done rest j before) [
+        inl was ↦ inl was
+      | inr (i, there) ↦ inr (suc i, there) ] ]
+
+set_twice : (list : List Bool) (i j : ℕ) →
+    set (set list i true) j true ≡ set (set list j true) i true
+set_twice [] i j = refl
+set_twice (_ ∷ rest) zero zero = refl
+set_twice (_ ∷ rest) zero (suc j) = refl
+set_twice (_ ∷ rest) (suc i) zero = refl
+set_twice (b ∷ rest) (suc i) (suc j) = ap (λ l. b ∷ l) (set_twice rest i j)
+
+-- It does not matter whether a request is marked before or after the others.
+pub marked_before : (done : List Bool) (j : ℕ) (rest : List ℕ) →
+    marked (set done j true) rest ≡ marked done (j ∷ rest)
+marked_before done j [] = refl
+marked_before done j (k ∷ rest) =
+    ap (λ l. set l k true) (marked_before done j rest) ∙ set_twice (marked done rest) j k
+
+-- Two lists that are true at the same positions are equal.
+pub same_flags : (one other : List Bool) → length one ≡ length other →
+    ((j : ℕ) → At one j true → At other j true) → ((j : ℕ) → At other j true → At one j true) →
+    one ≡ other
+same_flags [] [] long to from = refl
+same_flags [] (_ ∷ _) long to from = absurd (omega long)
+same_flags (_ ∷ _) [] long to from = absurd (omega long)
+same_flags (a ∷ rest) (b ∷ others) long to from =
+    ap (λ c. c ∷ rest) (head a b (to 0) (from 0))
+      ∙ ap (λ l. b ∷ l) (same_flags rest others (omega long) (λ j. to (suc j)) (λ j. from (suc j)))
+  where
+    head : (a b : Bool) → (Some a ≡ Some true → Some b ≡ Some true) →
+        (Some b ≡ Some true → Some a ≡ Some true) → a ≡ b
+    head true b there back = sym (some_injective (there refl))
+    head false true there back = some_injective (back refl)
+    head false false there back = refl
+
+-- WHAT HOLDS OF THE FOLDER ON THE WAY
+
+-- A file that is not aside has a claimed name.
+pub place_claimed : (names : Folder) (requests : List Request) (done : List Bool) (i : ℕ)
+    (name : Name) → length done ≡ length requests → At names i name →
+    unclaimed names requests (place requests done name) ≡ false
+place_claimed names requests done i name long there =
+    elim (place_cases requests done name long) [
+        inl (k, r, b, here, _, _, placed) ↦ claimed k r b here placed
+      | inr (_, placed) ↦ stays placed ]
+  where
+    stays : place requests done name ≡ name →
+        unclaimed names requests (place requests done name) ≡ false
+    stays placed =
+        ap (unclaimed names requests) placed
+          ∙ ap (λ b. not b && not (contains (targets requests) name)) (contains_at names i name there)
+    claimed : (k : ℕ) (r : Request) (b : Bool) → At requests k r →
+        place requests done name ≡ cond b r.to name →
+        unclaimed names requests (place requests done name) ≡ false
+    claimed k r false here placed = stays placed
+    claimed k r true here placed =
+        ap (unclaimed names requests) placed
+          ∙ grind_qf (contains_at (targets requests) k r.to (at_map (λ q. q.to) requests k r here))
+
+-- At most one file is aside.
+abbrev pub PicksOne : (Name → Bool) → Type 0
+PicksOne aside = (one other : Name) → aside one ≡ true → aside other ≡ true → one ≡ other
+
+pub one_aside : (names : Folder) (requests : List Request) (temporary : Name)
+    (aside : Name → Bool) (done : List Bool) →
+    distinct names ≡ true → length done ≡ length requests → PicksOne aside →
+    OneTemporary names requests (map (spot aside temporary requests done) names)
+one_aside names requests temporary aside done once long picks i j one other here there free free' =
+    let (a, at_i, is) = from_map (spot aside temporary requests done) names i one here in
+    let (b, at_j, is') = from_map (spot aside temporary requests done) names j other there in
+    let equal : a ≡ b =
+        picks a b
+          (must i a at_i (ap (unclaimed names requests) is ∙ free))
+          (must j b at_j (ap (unclaimed names requests) is' ∙ free')) in
+    same_position names once i j b (subst (At names i) equal at_i) at_j
+  where
+    must : (i : ℕ) (name : Name) → At names i name →
+        unclaimed names requests (spot aside temporary requests done name) ≡ true →
+        aside name ≡ true
+    must i name at_i unused = go (aside name) refl
+      where
+        go : (b : Bool) → aside name ≡ b → aside name ≡ true
+        go true is = is
+        go false is =
+            absurd (grind_qf only (place_claimed names requests done i name long at_i,
+              ap (λ b. unclaimed names requests (cond b temporary (place requests done name)))
+                (sym is) ∙ unused))
+
+-- While no file is aside, the temporary name is free.
+pub temporary_free : (names : Folder) (requests : List Request) (temporary : Name)
+    (done : List Bool) → Fits names requests temporary → length done ≡ length requests →
+    contains (map (place requests done) names) temporary ≡ false
+temporary_free names requests temporary done fits long =
+    absent (map (place requests done) names) temporary (λ i there.
+      let (name, here, is) = from_map (place requests done) names i temporary there in
+      grind_qf only (fits.free_temporary, ap (unclaimed names requests) is,
+        place_claimed names requests done i name long here))
+
+-- The core: the target of a request is free, if the request has not run or its file is aside, and
+-- the request that blocks it, if any, is done.
+pub target_free : (names : Folder) (requests : List Request) (temporary : Name)
+    (aside : Name → Bool) (done : List Bool) (j : ℕ) (request : Request) →
+    Fits names requests temporary → length done ≡ length requests → At requests j request →
+    (At done j true → aside request.from ≡ true) →
+    ((k : ℕ) → At (sources requests) k request.to → At done k true) →
+    contains (map (spot aside temporary requests done) names) request.to ≡ false
+target_free names requests temporary aside done j request fits long there own blocker =
+    absent (map (spot aside temporary requests done) names) request.to (λ i at_i.
+      let (name, here, is) = from_map (spot aside temporary requests done) names i request.to at_i in
+      go i name here (aside name) refl is)
+  where
+    target : At (targets requests) j request.to
+    target = at_map (λ r. r.to) requests j request there
+    -- The file `name` has its old name, so its request, if any, blocks this one.
+    old : (i : ℕ) (name : Name) → At names i name → name ≡ request.to →
+        contains names request.to ≡ true
+    old i name here is = contains_at names i request.to (subst (At names i) is here)
+    placed : (i : ℕ) (name : Name) → At names i name → aside name ≡ false →
+        (k : ℕ) (r : Request) (b : Bool) → At requests k r → At done k b → r.from ≡ name →
+        cond b r.to name ≡ request.to → ⊥
+    placed i name here not_aside k r true at_k state from is =
+        let equal : k ≡ j =
+            fits.targets_differ k j request.to
+              (subst (At (targets requests) k) is (at_map (λ r. r.to) requests k r at_k)) target in
+        let which : r ≡ request =
+            some_injective (sym at_k ∙ subst (λ n. At requests n request) (sym equal) there) in
+        let mine : aside request.from ≡ true = own (subst (λ n. At done n true) equal state) in
+        let same_file : request.from ≡ name = ap (λ r. r.from) (sym which) ∙ from in
+        grind_qf only (not_aside, sym (ap aside same_file) ∙ mine)
+    placed i name here not_aside k r false at_k state from is =
+        let source : At (sources requests) k request.to =
+            subst (At (sources requests) k) (from ∙ is) (at_map (λ r. r.from) requests k r at_k) in
+        grind_qf only (state, blocker k source)
+    go : (i : ℕ) (name : Name) → At names i name → (b : Bool) → aside name ≡ b →
+        spot aside temporary requests done name ≡ request.to → ⊥
+    go i name here true is_aside is =
+        let equal : temporary ≡ request.to =
+            ap (λ b. cond b temporary (place requests done name)) (sym is_aside) ∙ is in
+        let taken : contains (targets requests) temporary ≡ true =
+            contains_at (targets requests) j temporary
+              (subst (At (targets requests) j) (sym equal) target) in
+        grind_qf only (fits.free_temporary, taken)
+    go i name here false not_aside is =
+        let is' : place requests done name ≡ request.to =
+            ap (λ b. cond b temporary (place requests done name)) (sym not_aside) ∙ is in
+        elim (place_cases requests done name long) [
+            inl (k, r, b, at_k, state, from, spot') ↦
+              placed i name here not_aside k r b at_k state from (sym spot' ∙ is')
+          | inr (nowhere, stays) ↦
+              let equal : name ≡ request.to = sym stays ∙ is' in
+              grind_qf only (ap (contains (sources requests)) (sym equal) ∙ nowhere,
+                fits.leave j request.to target (old i name here equal)) ]
+
+-- One step runs, and leads from the folder that `f` gives to the one that `g` gives.
+pub one_step : (names : Folder) (requests : List Request) (temporary : Name) (f g : Name → Name)
+    (j : ℕ) (request : Request) (step : Step) →
+    Fits names requests temporary → At requests j request →
+    f request.from ≡ step.from → g request.from ≡ step.to →
+    ((name : Name) → same name request.from ≡ false → g name ≡ f name) →
+    distinct (map f names) ≡ true → contains (map f names) step.to ≡ false →
+    ((step.to ≡ request.to) ⊎ (unclaimed names requests step.to ≡ true)) →
+    valid step.from ≡ true → valid step.to ≡ true →
+    OneTemporary names requests (map f names) → OneTemporary names requests (map g names) →
+    Runs names requests [ step ] (map f names) (map g names)
+one_step names requests temporary f g j request step fits there from to others once free wanted'
+    old new single single' =
+    let source = at_map (λ r. r.from) requests j request there in
+    let (p, here) = find names request.from (fits.exist j request.from source) in
+    let now : At (map f names) p step.from =
+        subst (At (map f names) p) from (at_map f names p request.from here) in
+    let next : replace step (map f names) ≡ map g names =
+        replaced f g names p request.from step fits.once once here from to others in
+    let may : may_run step (map f names) ≡ true =
+        grind_qf only (once, contains_at (map f names) p step.from now, free) in
+    (may, single, (p, j, request, now, there, here, wanted'), old, new,
+      (next, replace_distinct step (map f names) once free,
+        subst (OneTemporary names requests) (sym next) single'))
