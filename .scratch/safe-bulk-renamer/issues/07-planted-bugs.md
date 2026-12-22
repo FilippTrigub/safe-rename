@@ -1,7 +1,7 @@
 # 07 · Planted bugs make the proof fail
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** 06
 
