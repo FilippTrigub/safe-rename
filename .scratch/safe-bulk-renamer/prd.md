@@ -1,7 +1,7 @@
 # Safe bulk renamer: a proved planner and a thin command-line tool
 
 - **Type:** feature
-- **Status:** todo
+- **Status:** in progress
 
 ## Goal
 
@@ -205,3 +205,25 @@ A good test here checks what happens to files, not how the planner works inside.
 - **Later changes** to the specification or contract stop the work until the owner has seen the difference.
 - Because candidates are random, a dry run and the following `--apply` run show different temporary names. The steps are otherwise the same if the folder has not changed.
 - If a proof can't be finished, say which goal is open. Never weaken the contract, add an assumption or allow an axiom to get a pass.
+
+## Comments
+
+### 2026-12-22: Kickoff
+
+Work happens on the phase branch `prd/safe-bulk-renamer`. Each issue gets its own branch `issue/<NN>-<slug>`, merged into the phase branch with `--no-ff` once its checks pass. The owner merges the phase branch into `main`.
+
+The issues are built one at a time, in number order:
+
+| Issue | Blocked by |
+|---|---|
+| 01 Specification and contract | none |
+| 02 Algorithm check | none |
+| 03 Planner with examples | 02 |
+| 04 Prove the refusals | 01, 03 |
+| 05 Prove the chain walk | 01, 03 |
+| 06 Prove the whole plan | 04, 05 |
+| 07 Planted bugs | 06 |
+| 08 Dry-run tool | 07 |
+| 09 Apply renames | 08 |
+
+Issue 01 stays `in review` after its merge until the owner approves the specification. Issues 02 and 03 go on meanwhile, and 04 waits for the approval.
