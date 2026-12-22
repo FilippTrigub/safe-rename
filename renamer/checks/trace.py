@@ -8,7 +8,7 @@ no other call that renames, links or removes anything. After an error there are 
 
 strace runs in a small Docker image that this script builds the first time. Building it needs the
 network, and running it doesn't: the container has none, and sees only this script's fresh scratch
-folder in .cache/. Remove the image again with: docker rmi renamer-strace:local
+folder in .cache/. Remove the image again with: docker rmi renamer-strace:09afc6087a44
 """
 
 import itertools
@@ -25,9 +25,11 @@ from dry_run import A, B, C, D, PLANNED, X, Y, require_scratch
 
 ODD, LONG = "\u00e9\n".encode(), b"n" * 255
 
-IMAGE = "renamer-strace:local"
-DOCKERFILE = """\
-FROM debian:stable-slim
+# debian:stable-slim on 2026-12-22. The image is named after it, so that another one is built anew.
+BASE = "09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db"
+IMAGE = f"renamer-strace:{BASE[:12]}"
+DOCKERFILE = f"""\
+FROM debian@sha256:{BASE}
 RUN apt-get update && apt-get install -y --no-install-recommends strace && rm -rf /var/lib/apt/lists/*
 """
 LINE = re.compile(r"(?:\d+ +)?(\w+)\((.*)\) += (-?\w+)(?: .*)?")
@@ -66,7 +68,8 @@ class Trace(ApplyTest):
         with tempfile.NamedTemporaryFile(dir=dry_run.WORK) as file:
             done = subprocess.run(
                 ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL",
-                 "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "64",
+                 "--security-opt", "no-new-privileges", "--memory", "512m",
+                 "--memory-swap", "512m", "--pids-limit", "64",
                  "--user", f"{os.getuid()}:{os.getgid()}", "--volume", f"{dry_run.WORK}:/scratch",
                  "--workdir", "/scratch", IMAGE,
                  "strace", "-f", "-xx", "-s", "65536", "-o", f"/scratch/{Path(file.name).name}",
