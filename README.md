@@ -3,7 +3,7 @@
 **Rename many files at once, with a machine-checked proof that the plan never overwrites or loses one.**
 
 Written in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like language with proofs.
-As far as we know, it is the first bulk renamer in Rattle.
+AFAIK, it is the first bulk renamer in Rattle.
 
 Try to swap two files with `mv` and one of them is gone:
 
