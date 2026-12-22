@@ -8,6 +8,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=.cache/examples-check
+count=26 # How many examples there are. One that is lost must not go unnoticed.
 crate=$work/renamer
 right='steps(&[("a", "t"), ("b", "a"), ("t", "b")]),'
 wrong='steps(&[("b", "t"), ("a", "b"), ("t", "a")]),'
@@ -37,7 +38,9 @@ cp -r renamer/src renamer/specs renamer/proofs "$crate/"
 mv "$crate/src/examples.rt" "$crate/src/main.rt"
 
 output=$(./rattle "$crate" 2>&1) || fail "an example fails"
-echo "ok: all $(grep -c '^ok: ' <<< "$output") examples pass"
+passed=$(grep -c '^ok: ' <<< "$output") || true
+[ "$passed" = "$count" ] || fail "$passed examples pass, and not $count"
+echo "ok: all $count examples pass"
 
 plant
 status=0
