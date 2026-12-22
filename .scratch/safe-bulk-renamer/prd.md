@@ -235,3 +235,26 @@ The owner left these to the agent; the reasons are in the comments of issues 01,
 - The contract has two lines more than this PRD lists: `every_request_met` and `no_reason_to_refuse`.
 - `walk` treats a request that is already done as a free end. The pseudocode above leaves that out.
 - One planted bug is replaced, because it could never happen.
+
+### 2026-12-22: All nine issues are merged into the phase branch
+
+| Issue | Merge | What it added |
+|---|---|---|
+| 01 | `0039cca` | The specification, the contract of `plan`, and 15 proved facts about them |
+| 02 | `b98e180` | `check_plan.py`; the algorithm held on 53 million small cases |
+| 03 | `cfe1bc9` | The planner and 26 examples |
+| 04 | `4ae0805` | Proof of the refusals |
+| 05 | `90c7f2e` | Proof of the chain walk |
+| 06 | `5abdc9b` | Proof of the whole plan |
+| 07 | `b4edbe0` | 16 planted bugs, all caught |
+| 08 | `f61e787` | The tool, with a dry run |
+| 09 | `5a999f1` | `--apply` |
+
+All checks pass on the merged branch: `./rattle --proved renamer`, with no axioms, and every script in `renamer/checks/`. Next come a code review and its fixes.
+
+Known gaps:
+
+- The contract does not say in which order reasons are reported. Only the code of `plan` puts folder problems first and the temporary name last. "First bad request" is proved, but in the contract of the inner `first_problem`.
+- The contract would allow a file mapped to its own name to take a detour. Examples and tests show that the planner makes no step for it.
+- Three refusals (a repeated name in the folder list, an invalid existing name, no free temporary name) can't be provoked with real files. The planner's examples cover them, but nothing tests the text that the tool prints for them.
+- Not tested: a kill or a power cut during a run, network file systems, and a file system that really lacks the no-overwrite flag. That last error is simulated.
