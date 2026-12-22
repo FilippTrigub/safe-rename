@@ -1,0 +1,46 @@
+//! The planner. UNFINISHED: `plan` has its contract, but no body and no proof yet. Its stub
+//! panics, which the contract forbids, so `./rattle --proved renamer` fails until it is done.
+
+use crate::model::{Name, Refusal, Request, Step};
+
+ghost { from Rattle.renamer.types use model-Refusal as Why, model-Step as Move };
+
+/// Orders the renames so that no file is overwritten or lost, or says why it can't.
+/// `names` is the folder, and `candidates` are names to try as the temporary name.
+/// `specs/Lib.antt` defines every word that the contract uses.
+// Promise 5: it always finishes and never panics, unless memory runs out.
+#[total]
+pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result<Vec<Step>, Refusal>
+    // Promises 1 to 3: every step can run, and the folder ends up exactly as asked.
+    ensures reaches_goal {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.run steps names.now ≡ Some (specs.renamed requests.now names.now)
+    }
+    // Promise 2, for each request: its file existed, and ends up under the requested name.
+    ensures every_request_met {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.EveryRequestMet names.now requests.now
+    }
+    // Every step moves a requested file, to its requested name or to a name that was not in
+    // the folder and is nobody's target.
+    ensures only_requested_moves {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.OnlyRequestedMoves names.now requests.now steps
+    }
+    // Every name in every step is valid.
+    ensures only_valid_names {
+        (steps : List Move) → result ≡ Ok steps → specs.OnlyValidNames steps
+    }
+    // After any part of the plan, at most one file is under a temporary name.
+    ensures at_most_one_temporary {
+        (steps : List Move) → result ≡ Ok steps →
+          specs.AtMostOneTemporary names.now requests.now steps
+    }
+    // Promise 4: the reason for a refusal is one of the eight listed, and it is true.
+    ensures justified {
+        (why : Why) → result ≡ Err why →
+          specs.Justified why names.now requests.now candidates.now
+    }
+{
+    panic!("the planner is not written yet")
+}

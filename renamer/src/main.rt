@@ -1,0 +1,8 @@
+//! UNFINISHED: the planner has a contract but no body yet, so this program does nothing.
+
+#![targets("x86_64-linux")]
+
+mod model;
+mod planner;
+
+fn main() {}
