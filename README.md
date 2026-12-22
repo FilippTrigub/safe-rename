@@ -5,6 +5,11 @@
 Written in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like language with proofs.
 AFAIK, it is the first bulk renamer in Rattle.
 
+> [!WARNING]
+> Not ready for deployment. This tool is only as trustworthy as Rattle, a research preview. The
+> [official Rattle repo](https://github.com/anthropics/rattle#readme) warns: "Rattle is not security
+> audited, so it should not be used for deployment or verification of untrusted or malicious code."
+
 Try to swap two files with `mv` and one of them is gone:
 
 ```sh
@@ -15,7 +20,7 @@ mv b a    # too late
 `renamer` takes the whole batch, puts the steps in a safe order, and breaks cycles with a temporary
 name. If no safe order exists, it says why and touches nothing.
 
-![renamer rotates the names of three files, then refuses to overwrite one](docs/demo.svg)
+[![Three files in a folder. mv overwrites one of them. renamer rotates all three names through a temporary name, then refuses a rename that would lose a file](docs/video.gif)](docs/video.mp4)
 
 The part that decides the order isn't only tested on many folders: its promises are proved for
 **every** folder and **every** list of renames.
@@ -114,6 +119,10 @@ Without `--apply` it only shows the plan. Swap two files:
 renamer photos a.jpg b.jpg b.jpg a.jpg            # look first
 renamer --apply photos a.jpg b.jpg b.jpg a.jpg    # then do it
 ```
+
+The whole output, for three files that swap names in a circle, and for a batch that it refuses:
+
+![renamer rotates the names of three files, then refuses to overwrite one](docs/demo.svg)
 
 Put all renames that belong together in one command, because each run knows only its own. If a step
 fails partway, the tool stops, lists what is done and what isn't, and tells you how to finish safely.
