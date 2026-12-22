@@ -7,7 +7,10 @@ use crate::model::{Name, Refusal, Request, Step};
 use crate::temporary::is_leftover;
 use std::io;
 
-// Linux's error numbers for a flag or a call that it doesn't support.
+// Linux's error numbers. The last two are for a flag or a call that it doesn't support.
+const NOT_PERMITTED: i32 = 1;
+const ACCESS_DENIED: i32 = 13;
+const FILE_EXISTS: i32 = 17;
 const INVALID_ARGUMENT: i32 = 22;
 const NO_SUCH_CALL: i32 = 38;
 
@@ -15,8 +18,14 @@ const NOT_SUPPORTED: &str = "Linux or the file system can't rename here without 
 overwriting a file, and this tool never takes that risk.\n";
 
 const BY_HAND: &str = "\
-To finish, carry out the steps that are not done by hand, in this order. Don't run the same
-command again: it would start from the names as they are now.
+To finish, carry out each step that is not done, in this order, as a command of its own:
+  renamer --apply FOLDER FROM TO
+It refuses a name that is taken, while a plain mv would overwrite that file. If a command is
+refused, clear up the reason before you go on. Splitting the batch is safe here, because the steps
+are already in a safe order. Don't run the same whole command again: it would start from the names
+as they are now.
+The quotes around the names above are not shell quotes. In bash, write $'...' around what is
+between them.
 ";
 
 /// Why the tool stops before it has run all steps.
@@ -88,6 +97,7 @@ pub fn stop_text(steps: &[Step], stop: &Stop) -> String {
     let mut text = String::new();
     // The position of the first step that was not tried.
     let mut untried = done;
+    let mut unsure = false;
     match &stop.trouble {
         Trouble::Print(problem) => {
             text.push_str(&format!("Error: stopped before {of}: {problem}\n"));
@@ -103,23 +113,69 @@ pub fn stop_text(steps: &[Step], stop: &Stop) -> String {
             text.push_str(&section_text("Done", steps, 0, done));
             text.push_str(&section_text("Failed", steps, done, next));
             untried = next;
+            unsure = may_be_done(error);
         }
     }
     text.push_str(&section_text("Not started", steps, untried, steps.len()));
-    if done == 0 {
+    if unsure {
+        text.push_str(&unsure_text(steps, done));
+    } else if done == 0 {
         text.push_str("Nothing has been renamed.\n");
         return text;
-    }
-    if let Some((first, last)) = stranded(steps, done) {
-        text.push_str(&format!(
-            "One file is under a temporary name: it was {}, is now {}, and should be {}.\n",
-            quoted(&first.from),
-            quoted(&first.to),
-            quoted(&last.to)
-        ));
+    } else {
+        text.push_str(&stranded_text("The tool", stranded(steps, done)));
     }
     text.push_str(BY_HAND);
     text
+}
+
+/// Whether the rename may have taken place although it failed with this error.
+///
+/// Linux decides on the errors listed here before it renames. Any other may come afterwards: from a
+/// network file system that lost the answer, or from a disk that failed. Even a missing file may
+/// mean that a second try found the first one done, and a file system may turn read-only halfway.
+/// An error without a number is the tool's own, from before it asked Linux.
+fn may_be_done(error: &io::Error) -> bool {
+    match error.raw_os_error() {
+        None => false,
+        Some(NOT_PERMITTED | ACCESS_DENIED | FILE_EXISTS | INVALID_ARGUMENT | NO_SUCH_CALL) => false,
+        Some(_) => true,
+    }
+}
+
+/// What the tool says if the step at this position failed, but may have been done.
+fn unsure_text(steps: &[Step], at: usize) -> String {
+    let step = steps.get(at).expect("the step that failed exists");
+    let number = at.saturating_add(1);
+    let mut text = format!(
+        "Step {number} may have been done in spite of the error. Look for its file under both names:\n\
+         {} and {}.\n",
+        quoted(&step.from),
+        quoted(&step.to)
+    );
+    let (before, after) = (stranded(steps, at), stranded(steps, number));
+    // No step ends one cycle and starts another. So if both are there, they are the same file.
+    let left = match (before.is_some(), after.is_some()) {
+        (true, false) => stranded_text(&format!("If step {number} was not done, the tool"), before),
+        (false, true) => stranded_text(&format!("If step {number} was done, the tool"), after),
+        _ => stranded_text("The tool", before),
+    };
+    text.push_str(&left);
+    text
+}
+
+/// Which file the tool left under a temporary name, or nothing if there is none. It says only what
+/// the tool did, since another program may have moved the file away.
+fn stranded_text(start: &str, file: Option<(&Step, &Step)>) -> String {
+    match file {
+        None => String::new(),
+        Some((first, last)) => format!(
+            "{start} left one file under a temporary name: {}. It was {}, and should be {}.\n",
+            quoted(&first.to),
+            quoted(&first.from),
+            quoted(&last.to)
+        ),
+    }
 }
 
 /// The steps from one position up to another, with their numbers in the plan.

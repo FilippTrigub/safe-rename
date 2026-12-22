@@ -61,6 +61,13 @@ SAFE_CALLS = {
     "exit_group": 231, "getrandom": GETRANDOM,
 }
 
+# Linux's numbers for debuggers, and where a stopped process has the number of its call and the
+# answer to it.
+PTRACE_TRACEME, PTRACE_PEEKUSER, PTRACE_POKEUSER = 0, 3, 6
+PTRACE_DETACH, PTRACE_SYSCALL, PTRACE_SETOPTIONS = 17, 24, 0x4200
+PTRACE_O_TRACESYSGOOD, PTRACE_O_EXITKILL = 1, 1 << 20
+ORIG_RAX, RAX = 15 * 8, 10 * 8
+
 
 def limit_calls(answers, may_rename=False):
     """Has Linux kill this process if it makes another call than the safe ones. `answers` has calls
@@ -104,8 +111,20 @@ def require_scratch(folder):
         raise RuntimeError(f"--apply must never run outside the scratch folder: {path!r}")
 
 
-def start(*arguments, answers=None, closed=(), **options):
-    """Starts the tool in the scratch folder. Only with --apply may it rename."""
+def ptrace(request, process, address=0, data=0):
+    call = ctypes.CDLL(None, use_errno=True).ptrace
+    call.restype = ctypes.c_long
+    call.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+    ctypes.set_errno(0)
+    result = call(request, process, address, data)
+    if ctypes.get_errno():
+        raise OSError(ctypes.get_errno(), "ptrace fails")
+    return result
+
+
+def start(*arguments, answers=None, closed=(), traced=False, **options):
+    """Starts the tool in the scratch folder. Only with --apply may it rename. With `traced`, it
+    waits at its start for this process to act as its debugger."""
     apply = os.fsencode(arguments[0]) == b"--apply" if arguments else False
     if apply and len(arguments) > 1:
         require_scratch(arguments[1])
@@ -115,6 +134,8 @@ def start(*arguments, answers=None, closed=(), **options):
             os.close(descriptor)
         # A limit of 1 turns off core dumps, even if a program collects them. They take long.
         resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
+        if traced:
+            ptrace(PTRACE_TRACEME, 0)
         limit_calls(answers or {}, may_rename=apply)
 
     streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, **options}
@@ -131,6 +152,32 @@ def run(*arguments, **options):
             tool.kill()
             raise
     return tool.returncode, output, error
+
+
+def run_with_late_error(number, error, *arguments):
+    """Like `run`, but the rename with this number, counted from 1, is reported as failed with this
+    error, although Linux has done it. A network file system can do that."""
+    tool = start(*arguments, traced=True)
+    try:
+        os.waitpid(tool.pid, 0)
+        ptrace(PTRACE_SETOPTIONS, tool.pid, 0, PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL)
+        stops = 0
+        while stops < 2 * number:  # Each call stops the tool twice: before and after it.
+            ptrace(PTRACE_SYSCALL, tool.pid)
+            _, status = os.waitpid(tool.pid, 0)
+            if not os.WIFSTOPPED(status) or os.WSTOPSIG(status) != signal.SIGTRAP | 0x80:
+                raise RuntimeError(f"the tool makes no rename {number}: {status}")
+            stops += ptrace(PTRACE_PEEKUSER, tool.pid, ORIG_RAX) == RENAMEAT2
+        if ptrace(PTRACE_PEEKUSER, tool.pid, RAX) != 0:
+            raise RuntimeError(f"rename {number} really fails")
+        ptrace(PTRACE_POKEUSER, tool.pid, RAX, -error)
+        ptrace(PTRACE_DETACH, tool.pid)
+        output, errors = tool.communicate(timeout=60)
+    except BaseException:
+        tool.kill()
+        tool.communicate()
+        raise
+    return tool.returncode, output, errors
 
 
 # FILES

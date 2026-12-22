@@ -26,7 +26,8 @@ import unittest
 import dry_run
 from check_plan import QUOTED, check_plan, is_valid, names_in
 from dry_run import (A, B, C, D, EVERY_BYTE, FAILED, LEFTOVERS, NOTHING_TO_DO, ODD_NAMES, PLANNED,
-                     REFUSED, RENAMEAT2, ToolTest, X, Y, make_files, run, snapshot, start)
+                     REFUSED, RENAMEAT2, ToolTest, X, Y, make_files, run, run_with_late_error,
+                     snapshot, start)
 
 STOPPED = 3  # The exit code if some steps are done, and then an error comes.
 PAGE = 4096
@@ -35,9 +36,20 @@ SEED = 20261222
 RANDOM_BATCHES = 2000
 FILE_EXISTS = "File exists (os error 17)"
 NOT_FOUND = "No such file or directory (os error 2)"
+INPUT_OUTPUT = "Input/output error (os error 5)"
 BROKEN_PIPE = "can't write to standard output: Broken pipe (os error 32)"
 NOT_SUPPORTED = ("Linux or the file system can't rename here without the risk of overwriting a file, "
                  "and this tool never takes that risk.\n")
+BY_HAND = """\
+To finish, carry out each step that is not done, in this order, as a command of its own:
+  renamer --apply FOLDER FROM TO
+It refuses a name that is taken, while a plain mv would overwrite that file. If a command is
+refused, clear up the reason before you go on. Splitting the batch is safe here, because the steps
+are already in a safe order. Don't run the same whole command again: it would start from the names
+as they are now.
+The quotes around the names above are not shell quotes. In bash, write $'...' around what is
+between them.
+"""
 
 
 def files_in(folder):
@@ -159,9 +171,9 @@ def hide_temporary(names):
     return {number: TEMPORARY.sub(b"temporary", name) for number, name in names.items()}
 
 
-def report(steps, done, headline, tried, wanted):
+def report(steps, done, headline, tried, wanted, unsure=False):
     """What the tool has to say when it stops after `done` steps. `wanted` is the new name of each
-    file that has one."""
+    file that has one. With `unsure`, the step that failed may have been done."""
     def section(title, first, last):
         lines = [f'  {number}. "{old.decode()}" -> "{new.decode()}"\n'
                  for number, (old, new) in enumerate(steps, 1) if first <= number <= last]
@@ -171,14 +183,28 @@ def report(steps, done, headline, tried, wanted):
     if tried:
         text += section("Failed", done + 1, done + 1)
     text += section("Not started", done + 1 + tried, len(steps))
-    if done == 0:
+    if done == 0 and not unsure:
         return text + "Nothing has been renamed.\n"
-    for first, now in renamed_names({name: name for name, _ in steps}, steps[:done]).items():
-        if TEMPORARY.fullmatch(now) and not TEMPORARY.fullmatch(first):
-            text += (f'One file is under a temporary name: it was "{first.decode()}", is now '
-                     f'"{now.decode()}", and should be "{wanted[first].decode()}".\n')
-    return text + ("To finish, carry out the steps that are not done by hand, in this order. Don't run "
-                   "the same\ncommand again: it would start from the names as they are now.\n")
+
+    def stranded(count):
+        now = renamed_names({name: name for name, _ in steps}, steps[:count])
+        return {(first, name) for first, name in now.items()
+                if TEMPORARY.fullmatch(name) and not TEMPORARY.fullmatch(first)}
+
+    before, after = stranded(done), stranded(done + unsure)
+    if unsure:
+        old, new = steps[done]
+        text += (f"Step {done + 1} may have been done in spite of the error. Look for its file under "
+                 f'both names:\n"{old.decode()}" and "{new.decode()}".\n')
+    for first, name in before | after:
+        start = "The tool"
+        if (first, name) not in after:
+            start = f"If step {done + 1} was not done, the tool"
+        if (first, name) not in before:
+            start = f"If step {done + 1} was done, the tool"
+        text += (f'{start} left one file under a temporary name: "{name.decode()}". It was '
+                 f'"{first.decode()}", and should be "{wanted[first].decode()}".\n')
+    return text + BY_HAND
 
 
 class ApplyTest(ToolTest):
@@ -413,11 +439,11 @@ class StopTest(ApplyTest):
                     self.assertEqual(len(paused.steps), count)
                     check(paused, dict(requests), number)
 
-    def assert_stopped(self, answer, files, paused, done, headline, tried, wanted):
+    def assert_stopped(self, answer, files, paused, done, headline, tried, wanted, unsure=False):
         """The tool stopped after `done` steps, and `files` were there before them."""
         code, output, error = answer
         self.assert_printable(output.encode(), error.encode())
-        self.assertEqual(error, report(paused.steps, done, headline, tried, wanted))
+        self.assertEqual(error, report(paused.steps, done, headline, tried, wanted, unsure))
         self.assertEqual(code, STOPPED if done else FAILED)
         steps, announced, rest = read_run(output)
         self.assertEqual((steps, announced, rest), (paused.steps, done + tried, ""))
@@ -472,10 +498,33 @@ Failed:
   3. "b" -> "c"
 Not started:
   4. "{name}" -> "b"
-One file is under a temporary name: it was "a", is now "{name}", and should be "b".
-To finish, carry out the steps that are not done by hand, in this order. Don't run the same
-command again: it would start from the names as they are now.
-"""))
+The tool left one file under a temporary name: "{name}". It was "a", and should be "b".
+{BY_HAND}"""))
+
+    def test_finishing_by_hand(self):
+        """As the report says: each remaining step, with the names as printed, in its own command."""
+        def check(paused, wanted, number):
+            new = paused.steps[number - 1][1]
+            before = before_steps(files_in(self.folder), paused.steps[:number - 1])
+            self.make(new)
+            _, _, error = paused.go_on()
+            remaining = [tuple(names_in(line)) for line in
+                         re.findall(r"^  \d+\. .*$", error.partition("Failed:\n")[2], re.MULTILINE)]
+            self.assertEqual(remaining, paused.steps[number - 1:])
+
+            now = snapshot(self.folder)
+            code, output, error = run("--apply", self.folder, *remaining[0])
+            self.assertEqual((code, output), (REFUSED, b""))
+            self.assertIn(b"would overwrite", error)
+            self.assertEqual(snapshot(self.folder), now)
+
+            os.unlink(self.folder + b"/" + new)
+            for step in remaining:
+                self.assertEqual(run("--apply", self.folder, *step)[0], PLANNED)
+            self.assertEqual(files_in(self.folder),
+                             {wanted.get(name, name): it for name, it in before.items()})
+
+        self.at_every_step(check)
 
     def test_folder_or_dangling_link_that_is_created_at_a_target(self):
         for create in (os.mkdir, lambda path: os.symlink("nowhere", path)):
@@ -500,7 +549,8 @@ command again: it would start from the names as they are now.
             os.rename(away, self.folder + b"/" + old)
             headline = (f'Error: step {number} of {len(paused.steps)} failed: "{old.decode()}" -> '
                         f'"{new.decode()}": {NOT_FOUND}\n')
-            self.assert_stopped(answer, before, paused, number - 1, headline, True, wanted)
+            self.assert_stopped(answer, before, paused, number - 1, headline, True, wanted,
+                                unsure=True)
 
         self.at_every_step(check)
 
@@ -589,14 +639,15 @@ class LostOutput(StopTest):
 
 
 class SystemErrors(StopTest):
-    def assert_first_step_fails(self, reason, hint="", **options):
+    def assert_first_step_fails(self, reason, hint="", unsure=False, **options):
         before = snapshot(self.folder)
         code, output, error = run("--apply", self.folder, A, B, C, D, **options)
         self.assertEqual(snapshot(self.folder), before)
         steps = [(A, B), (C, D)]
         self.assertEqual(read_run(output.decode()), (steps, 1, ""))
         headline = f'Error: step 1 of 2 failed: "a" -> "b": {reason}\n{hint}'
-        self.assertEqual((code, error.decode()), (FAILED, report(steps, 0, headline, True, {})))
+        self.assertEqual((code, error.decode()),
+                         (FAILED, report(steps, 0, headline, True, {}, unsure)))
 
     def test_folder_without_write_permission(self):
         self.make(A, C)
@@ -607,13 +658,65 @@ class SystemErrors(StopTest):
     def test_rename_that_linux_refuses(self):
         """No retry and no other kind of rename: Linux would kill the tool for the second."""
         self.make(A, C)
-        for number, reason, hint in (
-                (errno.EINTR, "Interrupted system call (os error 4)", ""),
-                (errno.EINVAL, "Invalid argument (os error 22)", NOT_SUPPORTED),
-                (errno.ENOSYS, "Function not implemented (os error 38)", NOT_SUPPORTED),
-                (errno.EROFS, "Read-only file system (os error 30)", "")):
+        for number, reason, hint, unsure in (
+                (errno.EPERM, "Operation not permitted (os error 1)", "", False),
+                (errno.EACCES, "Permission denied (os error 13)", "", False),
+                (errno.EEXIST, FILE_EXISTS, "", False),
+                (errno.EINVAL, "Invalid argument (os error 22)", NOT_SUPPORTED, False),
+                (errno.ENOSYS, "Function not implemented (os error 38)", NOT_SUPPORTED, False),
+                (errno.ENOENT, NOT_FOUND, "", True),
+                (errno.EINTR, "Interrupted system call (os error 4)", "", True),
+                (errno.EIO, INPUT_OUTPUT, "", True),
+                (errno.EROFS, "Read-only file system (os error 30)", "", True)):
             with self.subTest(reason=reason):
-                self.assert_first_step_fails(reason, hint, answers={RENAMEAT2: number})
+                self.assert_first_step_fails(reason, hint, unsure, answers={RENAMEAT2: number})
+
+
+class LateErrors(ApplyTest):
+    """Linux does the rename, and yet reports an error."""
+
+    def stop_late(self, requests, number):
+        """The step with this number is done, but fails. Returns the steps and the error output."""
+        self.setUp()
+        self.make(*(old for old, _ in requests), X)
+        before = files_in(self.folder)
+        code, output, error = run_with_late_error(
+            number, errno.EIO, "--apply", self.folder, *itertools.chain(*requests))
+        self.assert_printable(output, error)
+        self.assertEqual(code, STOPPED if number > 1 else FAILED)
+        steps, announced, rest = read_run(output.decode())
+        self.assertEqual((announced, rest), (number, ""))
+        self.assertEqual(files_in(self.folder), renamed(before, steps[:number]))
+        return steps, error.decode()
+
+    def test_at_every_step(self):
+        for title, (requests, count) in BATCHES.items():
+            for number in range(1, count + 1):
+                with self.subTest(batch=title, step=number):
+                    steps, error = self.stop_late(requests, number)
+                    old, new = steps[number - 1]
+                    headline = (f'Error: step {number} of {count} failed: "{old.decode()}" -> '
+                                f'"{new.decode()}": {INPUT_OUTPUT}\n')
+                    self.assertEqual(error, report(steps, number - 1, headline, True, dict(requests),
+                                                   unsure=True))
+
+    def test_sentences_for_two_swaps(self):
+        """Steps 1 and 4 give a file the temporary name, and 3 and 6 take it away again."""
+        left = ('he tool left one file under a temporary name: "TEMPORARY". It was "{}", and should '
+                'be "{}".')
+        for number, old, new, sentence in (
+                (1, "a", "TEMPORARY", "If step 1 was done, t" + left.format("a", "b")),
+                (2, "b", "a", "T" + left.format("a", "b")),
+                (3, "TEMPORARY", "b", "If step 3 was not done, t" + left.format("a", "b")),
+                (4, "c", "TEMPORARY", "If step 4 was done, t" + left.format("c", "d")),
+                (5, "d", "c", "T" + left.format("c", "d")),
+                (6, "TEMPORARY", "d", "If step 6 was not done, t" + left.format("c", "d"))):
+            with self.subTest(step=number):
+                _, error = self.stop_late([(A, B), (B, A), (C, D), (D, C)], number)
+                self.assertNotIn("Nothing has been renamed", error)
+                self.assertIn(f"Step {number} may have been done in spite of the error. Look for its "
+                              f'file under both names:\n"{old}" and "{new}".\n{sentence}\n{BY_HAND}',
+                              TEMPORARY.sub(b"TEMPORARY", error.encode()).decode())
 
 
 def before_steps(files, steps):
