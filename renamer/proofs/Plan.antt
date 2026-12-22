@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Plan ⦃this_target : ThisTarget⦄ where
+
+-- The answers to the goals of `plan`. The goals about its steps are still open.
+
+from Rattle.renamer.crate.needs use
+    planner-plan-order-requires-clause-sources_differ-goal,
+    planner-plan-order-requires-clause-targets_differ-goal,
+    planner-plan-returns-clause-no_reason_to_refuse-goal
+from Rattle.renamer.crate.proofs.Requests use nothing_to_refuse, sources_differ, targets_differ
+
+pub planner-plan-order-requires-clause-sources_differ {𝓁} :
+    planner-plan-order-requires-clause-sources_differ-goal {𝓁}
+planner-plan-order-requires-clause-sources_differ known =
+    sources_differ known.args.names.now known.args.requests.now
+      (known.first_problem.ensures.complete known.in-None-first_problem.is)
+
+pub planner-plan-order-requires-clause-targets_differ {𝓁} :
+    planner-plan-order-requires-clause-targets_differ-goal {𝓁}
+planner-plan-order-requires-clause-targets_differ known =
+    targets_differ known.args.names.now known.args.requests.now
+      (known.first_problem.ensures.complete known.in-None-first_problem.is)
+
+pub planner-plan-returns-clause-no_reason_to_refuse {𝓁} :
+    planner-plan-returns-clause-no_reason_to_refuse-goal {𝓁}
+planner-plan-returns-clause-no_reason_to_refuse known _ _ =
+    nothing_to_refuse known.args.names.now known.args.requests.now known.args.candidates.now
+      (known.folder_problem.ensures.all_distinct known.in-None.is)
+      (known.folder_problem.ensures.all_valid known.in-None.is)
+      (known.first_problem.ensures.complete known.in-None-first_problem.is)
+      (let chosen = known.in-Some-free_candidate.field-0 in
+        let (candidate, there, good, unused) =
+            known.free_candidate-chosen.ensures.free chosen known.in-Some-free_candidate.is in
+        (chosen, candidate, there, good, unused))

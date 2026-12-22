@@ -1,0 +1,184 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Refusals ⦃this_target : ThisTarget⦄ where
+
+-- The answers to the goals about the checks that the default tactic leaves open.
+
+from Rattle.renamer.crate.needs use
+    planner-classify-returns-clause-complete-goal,
+    planner-classify-returns-else-position-clause-complete-goal,
+    planner-classify-returns-in-Some-clause-justified-goal,
+    planner-classify-returns-in-Some-clause-this_request-goal,
+    planner-classify-returns-in-Some-2-clause-justified-goal,
+    planner-classify-returns-in-Some-2-clause-this_request-goal,
+    planner-classify-returns-then-is_none-2-clause-this_request-goal,
+    planner-first_problem-returns-in-Some-clause-first-goal,
+    planner-folder_problem-loop-i-preserved-goal,
+    planner-free_candidate-loop-i-preserved-goal, planner-same-returns-goal
+from Rattle.renamer.crate.proofs.Names use
+    AbsentBefore, contains_at, contains_found, same_is_list_eq
+from Rattle.renamer.crate.proofs.Requests use
+    no_problem, some_injective, source_twice, target_twice
+from Rattle.renamer.specs use At, Justified, contains, sources, targets, unclaimed, valid
+from RattleGenerated.Prelude use Some, false, inl, inr, true, ◌<◌, ◌≡◌, ◌⊎◌
+from std.Bool use false≢true
+from std.Path use subst, sym, ◌∙◌
+
+pub planner-classify-returns-in-Some-clause-this_request {𝓁} :
+    planner-classify-returns-in-Some-clause-this_request-goal {𝓁}
+planner-classify-returns-in-Some-clause-this_request known why is =
+    (2, known.in-Some.field-0, 0, is)
+
+pub planner-classify-returns-in-Some-2-clause-this_request {𝓁} :
+    planner-classify-returns-in-Some-2-clause-this_request-goal {𝓁}
+planner-classify-returns-in-Some-2-clause-this_request known why is =
+    (3, known.in-Some-other_request_to.field-0, 0, is)
+
+pub planner-classify-returns-then-is_none-2-clause-this_request {𝓁} :
+    planner-classify-returns-then-is_none-2-clause-this_request-goal {𝓁}
+planner-classify-returns-then-is_none-2-clause-this_request known why is =
+    (4, 0, known.in-Some-position.field-0, is)
+
+pub planner-first_problem-returns-in-Some-clause-first {𝓁} :
+    planner-first_problem-returns-in-Some-clause-first-goal {𝓁}
+planner-first_problem-returns-in-Some-clause-first known why is =
+    let (kind, other, holder, about) =
+        known.classify.ensures.this_request why (known.in-Some.is ∙ is) in
+    (known.loop-at.at, kind, other, holder, about,
+      λ at kind other holder problem earlier.
+        known.loop-at.invariant.1 at earlier kind other holder problem)
+
+pub planner-same-returns {𝓁} : planner-same-returns-goal {𝓁}
+planner-same-returns known =
+    grind (known.eq.ensures.value, same_is_list_eq known.args.one.now known.args.other.now)
+
+pub planner-classify-returns-in-Some-clause-justified {𝓁} :
+    planner-classify-returns-in-Some-clause-justified-goal {𝓁}
+planner-classify-returns-in-Some-clause-justified known why candidates is =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let at = known.args.at in
+    let other = known.in-Some.field-0 in
+    let request = known.element-requests.value in
+    let (differ, there) = known.other_request_from.ensures.found other known.in-Some.is in
+    let name : known.deref-3.result.now ≡ request.from = grind_qf in
+    subst (λ w. Justified w names requests candidates) (some_injective is)
+      (source_twice names requests candidates at other request differ known.element-requests.is
+        (subst (λ n. At (sources requests) other n) name there))
+
+pub planner-classify-returns-in-Some-2-clause-justified {𝓁} :
+    planner-classify-returns-in-Some-2-clause-justified-goal {𝓁}
+planner-classify-returns-in-Some-2-clause-justified known why candidates is =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let at = known.args.at in
+    let other = known.in-Some-other_request_to.field-0 in
+    let request = known.element-requests.value in
+    let (differ, there) =
+        known.other_request_to.ensures.found other known.in-Some-other_request_to.is in
+    let name : known.deref-4.result.now ≡ request.to = grind_qf in
+    subst (λ w. Justified w names requests candidates) (some_injective is)
+      (target_twice names requests candidates at other request differ known.element-requests.is
+        (subst (λ n. At (targets requests) other n) name there))
+
+pub planner-classify-returns-else-position-clause-complete {𝓁} :
+    planner-classify-returns-else-position-clause-complete-goal {𝓁}
+planner-classify-returns-else-position-clause-complete known _ =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let request = known.element-requests.value in
+    let old : known.deref-2.result.now ≡ request.from = grind_qf in
+    let old' : request.from ≡ known.deref-3.result.now = grind_qf in
+    let new : request.to ≡ known.deref-4.result.now = grind_qf in
+    let free : known.deref-5.result.now ≡ request.to = grind_qf in
+    let listed = contains_found known.position.result names known.deref-2.result.now
+        known.position.ensures.found (sym known.is_none.ensures.value ∙ known.if-is_none.is) in
+    no_problem names requests known.args.at request known.element-requests.is
+      grind_qf grind_qf
+      (subst (λ n. contains names n ≡ true) old listed)
+      (λ i there. known.other_request_from.ensures.missing known.in-None.is i
+        (subst (λ n. At (sources requests) i n) old' there))
+      (λ i there. known.other_request_to.ensures.missing known.in-None-other_request_to.is i
+        (subst (λ n. At (targets requests) i n) new there))
+      (inl (subst (λ n. contains names n ≡ false) free
+        (known.position-holder.ensures.missing known.in-None-position.is)))
+
+pub planner-classify-returns-clause-complete {𝓁} :
+    planner-classify-returns-clause-complete-goal {𝓁}
+planner-classify-returns-clause-complete known _ =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let request = known.element-requests.value in
+    let old : known.deref-2.result.now ≡ request.from = grind_qf in
+    let old' : request.from ≡ known.deref-3.result.now = grind_qf in
+    let new : request.to ≡ known.deref-4.result.now = grind_qf in
+    let moving : known.deref-6.result.now ≡ request.to = grind_qf in
+    let listed = contains_found known.position.result names known.deref-2.result.now
+        known.position.ensures.found (sym known.is_none.ensures.value ∙ known.if-is_none.is) in
+    no_problem names requests known.args.at request known.element-requests.is
+      grind_qf grind_qf
+      (subst (λ n. contains names n ≡ true) old listed)
+      (λ i there. known.other_request_from.ensures.missing known.in-None.is i
+        (subst (λ n. At (sources requests) i n) old' there))
+      (λ i there. known.other_request_to.ensures.missing known.in-None-other_request_to.is i
+        (subst (λ n. At (targets requests) i n) new there))
+      (inr (subst (λ n. contains (sources requests) n ≡ true) moving
+        (contains_found known.request_from.result (sources requests) known.deref-6.result.now
+          known.request_from.ensures.found
+          (sym known.is_none-2.ensures.value ∙ known.if-is_none-2.is))))
+
+pub planner-folder_problem-loop-i-preserved {𝓁} : planner-folder_problem-loop-i-preserved-goal {𝓁}
+planner-folder_problem-loop-i-preserved known =
+    let names = known.args.names.now in
+    let i = known.loop-i.i in
+    let item = known.element-names.value in
+    let name : item ≡ known.deref-2.result.now = grind_qf in
+    let new : AbsentBefore names i item =
+        λ j before there.
+          let found = subst (λ n. At names j n) name there in
+          elim known.after-match-position.branch [
+              inl way ↦ known.position.ensures.first way.in-Some.field-0 way.in-Some.is j
+                (omega (before, way.if-first-i.is)) found
+            | inr way ↦ false≢true
+                (sym (known.position.ensures.missing way.in-None.is) ∙
+                  contains_at names j known.deref-2.result.now found) ] in
+    let good : valid item ≡ true = grind_qf in
+    (grind_qf,
+      λ j other before there.
+        let cases : (j < i) ⊎ (i ≡ j) = omega (before, known.i.is) in
+        elim cases [
+            inl earlier ↦ known.loop-i.invariant.1 j other earlier there
+          | inr here ↦
+              let is : item ≡ other = grind_qf only (here, there, known.element-names.is) in
+              (subst (λ n. valid n ≡ true) is good,
+                subst (λ k. AbsentBefore names k other) here
+                  (subst (λ n. AbsentBefore names i n) is new)) ])
+
+pub planner-free_candidate-loop-i-preserved {𝓁} : planner-free_candidate-loop-i-preserved-goal {𝓁}
+planner-free_candidate-loop-i-preserved known =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let i = known.loop-i.i in
+    let item = known.element-candidates.value in
+    let not_free : (valid item ≡ false) ⊎ (unclaimed names requests item ≡ false) =
+        elim known.not-then-is_valid.branch [
+            inl way ↦ inl grind_qf
+          | inr (inl way) ↦
+              let name : way.deref-then-is_valid.result.now ≡ item = grind_qf in
+              let listed = contains_found way.position.result names way.deref-then-is_valid.result.now
+                  way.position.ensures.found (sym way.is_none.ensures.value ∙ way.if-is_none.is) in
+              inr (grind_qf only (subst (λ n. contains names n ≡ true) name listed))
+          | inr (inr way) ↦
+              let name : way.deref-then-is_none.result.now ≡ item = grind_qf in
+              let wanted = contains_found way.request_to.result (targets requests)
+                  way.deref-then-is_none.result.now way.request_to.ensures.found
+                  (sym way.is_none-then-is_none.ensures.value ∙ way.if-is_none-then-is_none.is) in
+              inr (grind_qf only
+                (subst (λ n. contains (targets requests) n ≡ true) name wanted)) ] in
+    (grind_qf,
+      λ j other before there.
+        let cases : (j < i) ⊎ (i ≡ j) = omega (before, known.i.is) in
+        elim cases [
+            inl earlier ↦ known.loop-i.invariant.1 j other earlier there
+          | inr here ↦
+              let is : item ≡ other = grind_qf only (here, there, known.element-candidates.is) in
+              subst (λ n. (valid n ≡ false) ⊎ (unclaimed names requests n ≡ false)) is not_free ])
