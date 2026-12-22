@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
-# Has Rattle check every proof in the program, with no axioms. Goals may only be open where the
-# list below says so, and each line of that list must still be needed. Anything else fails, such
-# as an open goal elsewhere, an axiom, or a syntax or type error.
+# Has Rattle check every proof in the program, with no axioms. Any open goal or other error fails.
 #
 # Then plants a bug in each of a few copies of the program, and checks that Rattle rejects each.
 set -euo pipefail
-
-# The goals that may still be open: a function, and one of its goals or `*` for all of them.
-# Issue 06 takes lines away. When none is left, the whole program is proved.
-open=(
-  'order-emit_backwards *'
-  'planner-order *'
-  'planner-plan returns-clause-reaches_goal'
-  'planner-plan returns-clause-every_request_met'
-  'planner-plan returns-clause-only_requested_moves'
-  'planner-plan returns-clause-only_valid_names'
-  'planner-plan returns-clause-at_most_one_temporary'
-)
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=.cache/proofs-check
@@ -52,18 +38,6 @@ open_goals() {
     }' "$1"
 }
 
-# Prints the lines of `open_goals` that the list does not allow.
-not_allowed() {
-  local goal entry
-  while read -r goal; do
-    for entry in ${open[@]+"${open[@]}"}; do
-      # shellcheck disable=SC2053 # The `*` in an entry is a pattern.
-      [[ $goal == $entry ]] && continue 2
-    done
-    echo "$goal"
-  done
-}
-
 # For each error in a file of proofs/, prints the name of the answer or lemma that has it.
 broken_answers() {
   local file line
@@ -90,7 +64,8 @@ plant() {
   ./rattle --build-only "$crate" > "$output" 2>&1 ||
     fail "the program does not build if $bug:"$'\n'"$(cat "$output")"
   prove "$crate" "$output"
-  wrong=$(open_goals "$output" | not_allowed | grep -v '^! error: ' || true; broken_answers "$output")
+  # The names of the answers that no longer fit say more than these two lines of `open_goals`.
+  wrong=$(open_goals "$output" | grep -vE '^! (error: |no open goal is named$)' || true; broken_answers "$output")
   [ -n "$wrong" ] || fail "Rattle accepts that $bug"
   ! grep -v "^$function[ -]" <<< "$wrong" || fail "something outside $function fails too if $bug"
   echo "ok: Rattle rejects the program if $bug"
@@ -102,19 +77,10 @@ mkdir -p "$work"
 trap 'rm -rf "$work"' EXIT
 
 prove renamer "$work/output"
-goals=$(open_goals "$work/output")
-wrong=$(not_allowed <<< "$goals" | sed '/^$/d')
-[ -z "$wrong" ] || fail "goals are open or errors exist outside the list:"$'\n'"$wrong"
-for entry in ${open[@]+"${open[@]}"}; do
-  found=
-  while read -r goal; do
-    # shellcheck disable=SC2053
-    [[ $goal == $entry ]] && found=1
-  done <<< "$goals"
-  [ -n "$found" ] || fail "no goal of '$entry' is open any more, so take it off the list"
-done
-count=$(grep -c . <<< "$goals" || true)
-echo "ok: Rattle proves all but $count goals, all of them on the list, with no axioms"
+wrong=$(open_goals "$work/output")
+[ -z "$wrong" ] || fail "goals are open or errors exist:"$'\n'"$wrong"
+[ "$(tail -n 1 "$work/output")" = "exit 0" ] || fail "Rattle does not exit with 0"
+echo "ok: Rattle proves the whole program, with no axioms"
 
 # One at a time, since each run takes about 2 GB of memory.
 plant 'classify returns a wrong position' \
@@ -142,3 +108,5 @@ plant 'walk reports a chain as a cycle' \
   $'if done[blocker] {\n            return (path, true);'
 plant 'walk reports a cycle as a chain' \
   order-walk 'return (path, true);' 'return (path, false);'
+plant 'emit does not use the temporary name' \
+  order-emit 'if !closed {' 'if true {'

@@ -2,16 +2,23 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.renamer.crate.given use
-    order-walk-given, planner-blockers-given, planner-first_problem-given,
-    planner-folder_problem-given, planner-free_candidate-given, planner-has-given,
-    planner-mark-given, planner-other_request_from-given, planner-other_request_to-given,
-    planner-position-given, planner-request_from-given, planner-request_to-given
+    order-emit_backwards-given, order-walk-given, planner-blockers-given,
+    planner-first_problem-given, planner-folder_problem-given, planner-free_candidate-given,
+    planner-has-given, planner-mark-given, planner-order-given,
+    planner-other_request_from-given, planner-other_request_to-given, planner-position-given,
+    planner-request_from-given, planner-request_to-given
+from Rattle.renamer.crate.proofs.Emits use step_of
 from Rattle.renamer.crate.proofs.Names use AbsentBefore
 from Rattle.renamer.crate.proofs.Paths use PathSoFar
 from Rattle.renamer.crate.proofs.Requests use NoProblem
-from Rattle.renamer.specs use At, Name, contains, has, sources, targets, unclaimed, valid
+from Rattle.renamer.crate.proofs.Runs use Runs
+from Rattle.renamer.crate.proofs.Spots use Fits, place
+from Rattle.renamer.specs use
+    At, Folder, Name, contains, has, same, sources, targets, unclaimed, valid
+from Rattle.renamer.types use model-Request as Request
+from std.List use map, reverse
 from RattleGenerated.Prelude use
-    None, Some, drop, false, length, true, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    None, Some, drop, false, length, true, ℕ, ◌++◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 
 abbrev pub planner-has {𝓁} : planner-has-given {𝓁, _}
 planner-has = record {
@@ -91,6 +98,17 @@ order-walk = record {
   follow-measure = λ now. length now.blocked_by - length now.path;
 }
 
+-- There is a step for each request on the path from position `left` on.
+abbrev pub order-emit_backwards {𝓁} : order-emit_backwards-given {𝓁, _}
+order-emit_backwards = record {
+  loop-left = λ now.
+    (now.stop ≤ now.left) × (now.left ≤ length now.path.now) ×
+      (now.steps.old ≡
+        now.args.steps.old ++
+          map (step_of now.requests.now) (reverse (drop now.left now.path.now)));
+  loop-left-measure = λ now. now.left;
+}
+
 -- `blocked_by` covers the requests before those that the loop has left.
 abbrev pub planner-blockers {𝓁} : planner-blockers-given {𝓁, _}
 planner-blockers = record {
@@ -113,4 +131,19 @@ planner-mark = record {
         At now.done.old j true ⊎ ((k : ℕ) × At now.i-iterator k j)) ×
       ((j : ℕ) → At now.done.old j true →
         At now.args.done.old j true ⊎ ((i : ℕ) × At now.path.now i j));
+}
+
+-- The steps so far run in every folder that fits the batch. They lead to the folder in which just
+-- the requests that are done are carried out. Every request before `start` is done, or asks for the
+-- name that its file has.
+abbrev pub planner-order {𝓁} : planner-order-given {𝓁, _}
+planner-order = record {
+  loop-start = λ now.
+    (now.start ≤ length now.requests.now) × (length now.done ≡ length now.requests.now) ×
+      ((names : Folder) → Fits names now.requests.now now.temporary.now →
+        Runs names now.requests.now now.steps names
+          (map (place now.requests.now now.done) names)) ×
+      ((j : ℕ) (request : Request) → j < now.start → At now.requests.now j request →
+        At now.done j true ⊎ (same request.from request.to ≡ true));
+  loop-start-measure = λ now. length now.requests - now.start;
 }

@@ -1,0 +1,315 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Order ⦃this_target : ThisTarget⦄ where
+
+-- The answers to the goals of `emit`, `emit_backwards` and `order` that the default tactic leaves
+-- open.
+
+from Rattle.renamer.crate.needs use
+    order-emit-returns-clause-cycle-goal, order-emit_backwards-loop-left-init-goal,
+    order-emit_backwards-loop-left-preserved-goal, planner-order-loop-start-init-goal,
+    planner-order-loop-start-preserved-goal, planner-order-returns-clause-steps_run-goal
+from Rattle.renamer.crate.proofs.Emits use move, step_is, step_of
+from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
+from Rattle.renamer.crate.proofs.Runs use Runs
+from Rattle.renamer.crate.proofs.Spots use Fits, place
+from Rattle.renamer.crate.proofs.WalkSteps use
+    Blocked, Chained, Closes, Cycled, FreeEnd, NotBlocked, end_runs, start_runs, turn_runs
+from Rattle.renamer.types use model-Request as Request, model-Step as Step
+from Rattle.renamer.specs use At, Folder, Name, same
+from Rattle.core.specs.Traits.Clone use AreClones, Equal
+from RattleGenerated.Prelude use
+    Bool, List, Option, Some, [], drop, false, inl, inr, length, refl, true, ℕ, ◌+◌, ◌++◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next
+from native.List use drop-length
+from std.List use append-nil, append_assoc, map, map-append, reverse, reverse-cons
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub order-emit_backwards-loop-left-init {𝓁} : order-emit_backwards-loop-left-init-goal {𝓁}
+order-emit_backwards-loop-left-init known =
+    let path = known.args.path.now in
+    let requests = known.args.requests.now in
+    let all : known.len-left.result ≡ length path = grind_qf in
+    (omega (all, known.requires.stop_exists), omega all,
+      sym (append-nil known.args.steps.old)
+        ∙ ap (λ l. known.args.steps.old ++ map (step_of requests) (reverse l))
+            (sym (ap (λ n. drop n path) all ∙ drop-length path)))
+
+-- A copy of a name that is seen through a slice.
+copied : (name view copy : Name) → view ≡ name → AreClones Equal view copy → copy ≡ name
+copied name view copy is clones = equal_clones view copy clones ∙ is
+
+-- One more step at the end is one more request at the start of the part of the path.
+one_back : (requests : List Request) (path : List ℕ) (left j : ℕ) (request : Request)
+    (old now next : List Step) → At path left j → At requests j request →
+    now ≡ old ++ map (step_of requests) (reverse (drop (left + 1) path)) →
+    next ≡ now ++ [ move request.from request.to ] →
+    next ≡ old ++ map (step_of requests) (reverse (drop left path))
+one_back requests path left j request old now next there here before pushed =
+    let f = step_of requests in
+    let rest = drop (left + 1) path in
+    let more : map f (reverse (drop left path))
+        ≡ map f (reverse rest) ++ [ move request.from request.to ] =
+        ap (λ l. map f (reverse l)) (drop_next path left there)
+          ∙ ap (map f) (reverse-cons j rest) ∙ map-append f (reverse rest) [ j ]
+          ∙ ap (λ s. map f (reverse rest) ++ [ s ]) (step_is requests j request here) in
+    pushed ∙ ap (λ l. l ++ [ move request.from request.to ]) before
+      ∙ append_assoc old (map f (reverse rest)) [ move request.from request.to ]
+      ∙ ap (λ l. old ++ l) (sym more)
+
+pub order-emit_backwards-loop-left-preserved {𝓁} : order-emit_backwards-loop-left-preserved-goal {𝓁}
+order-emit_backwards-loop-left-preserved known =
+    let path = known.args.path.now in
+    let requests = known.args.requests.now in
+    let request = known.element-requests.value in
+    let (low, high, steps) = known.loop-left.invariant in
+    let left : known.loop-left.left ≡ known.left.result + 1 =
+        omega (known.left.is, known.loop-left-test.is) in
+    let from : known.to_vec.result ≡ request.from =
+        copied request.from known.deref.result.now known.to_vec.result
+          known.deref.ensures.value known.to_vec.ensures.value in
+    let to : known.to_vec-2.result ≡ request.to =
+        copied request.to known.deref-2.result.now known.to_vec-2.result
+          known.deref-2.ensures.value known.to_vec-2.ensures.value in
+    let pushed : known.borrow-push.new ≡ known.loop-left.steps ++ [ move request.from request.to ] =
+        known.push.ensures.value
+          ∙ ap (λ n. known.loop-left.steps ++ [ move n known.to_vec-2.result ]) from
+          ∙ ap (λ n. known.loop-left.steps ++ [ move request.from n ]) to in
+    (omega (left, known.loop-left-test.is), omega (left, high),
+      one_back requests path known.left.result known.element-path.value request
+        known.args.steps.old known.loop-left.steps known.borrow-push.new known.element-path.is
+        known.element-requests.is
+        (steps
+          ∙ ap (λ n. known.args.steps.old ++ map (step_of requests) (reverse (drop n path))) left)
+        pushed)
+
+joined : (old middle : List Step) (first last : Step) →
+    ((old ++ [ first ]) ++ middle) ++ [ last ] ≡ old ++ (first ∷ (middle ++ [ last ]))
+joined old middle first last =
+    append_assoc (old ++ [ first ]) middle [ last ]
+      ∙ append_assoc old [ first ] (middle ++ [ last ])
+
+pub order-emit-returns-clause-cycle {𝓁} : order-emit-returns-clause-cycle-goal {𝓁}
+order-emit-returns-clause-cycle known closed start rest first path_is there =
+    let requests = known.args.requests.now in
+    let temporary = known.args.temporary.now in
+    let request = known.element-requests.value in
+    let old = known.args.steps.old in
+    let start_is : known.element-path.value ≡ start =
+        grind_qf only (known.element-path.is, path_is) in
+    let which : request ≡ first =
+        grind_qf only (known.element-requests.is, start_is, there) in
+    let from : known.to_vec.result ≡ request.from =
+        copied request.from known.deref.result.now known.to_vec.result
+          known.deref.ensures.value known.to_vec.ensures.value in
+    let to : known.to_vec-4.result ≡ request.to =
+        copied request.to known.deref-2.result.now known.to_vec-4.result
+          known.deref-2.ensures.value known.to_vec-4.ensures.value in
+    let away : known.to_vec-2.result ≡ temporary =
+        copied temporary temporary known.to_vec-2.result refl known.to_vec-2.ensures.value in
+    let back : known.to_vec-3.result ≡ temporary =
+        copied temporary temporary known.to_vec-3.result refl known.to_vec-3.ensures.value in
+    let leaves : known.borrow-push.new ≡ old ++ [ move first.from temporary ] =
+        known.push.ensures.value ∙ ap (λ n. old ++ [ move n known.to_vec-2.result ])
+            (from ∙ ap (λ r. r.from) which)
+          ∙ ap (λ n. old ++ [ move first.from n ]) away in
+    let others : known.borrow-emit_backwards-2.new
+        ≡ known.borrow-push.new ++ map (step_of requests) (reverse rest) =
+        known.emit_backwards-2.ensures.appended
+          ∙ ap (λ l. known.borrow-push.new ++ map (step_of requests) (reverse (drop 1 l)))
+              path_is in
+    let returns : known.args.steps.new
+        ≡ known.borrow-emit_backwards-2.new ++ [ move temporary first.to ] =
+        known.push-2.ensures.value
+          ∙ ap (λ n. known.borrow-emit_backwards-2.new ++ [ move n known.to_vec-4.result ]) back
+          ∙ ap (λ n. known.borrow-emit_backwards-2.new ++ [ move temporary n ])
+              (to ∙ ap (λ r. r.to) which) in
+    returns ∙ ap (λ l. l ++ [ move temporary first.to ])
+        (others ∙ ap (λ l. l ++ map (step_of requests) (reverse rest)) leaves)
+      ∙ joined old (map (step_of requests) (reverse rest)) (move first.from temporary)
+          (move temporary first.to)
+
+pub planner-order-loop-start-init {𝓁} : planner-order-loop-start-init-goal {𝓁}
+planner-order-loop-start-init known =
+    let requests = known.args.requests.now in
+    let done = known.vec!from_zero-done.result in
+    let long : length done ≡ length requests = grind_qf in
+    (omega, long,
+      (λ names fits.
+        subst (λ steps. Runs names requests steps names (map (place requests done) names))
+          (sym known.new-steps.ensures.value)
+          (start_runs names requests known.args.temporary.now done fits long none)),
+      λ j request less. absurd (omega less))
+  where
+    none : (j : ℕ) → At known.vec!from_zero-done.result j true → ⊥
+    none j is =
+        grind_qf (at_bound known.vec!from_zero-done.result j is, is,
+          at_replicate known.vec!len.result j false)
+
+-- What the contracts of `walk`, `mark` and `emit` say.
+abbrev WalkSays : ℕ → List (Option ℕ) → List Bool → List ℕ → Bool → Type 0
+WalkSays start blocked_by done path closed =
+    At path 0 start × ((i j : ℕ) → At path i j → j < length blocked_by) ×
+      EachBlocksNext blocked_by path × NoRepeats path × NoneDone done path ×
+      (closed ≡ false → FreeEnd blocked_by done path) ×
+      (closed ≡ true → Closes blocked_by start path)
+
+abbrev MarkSays : List Bool → List Bool → List ℕ → Type 0
+MarkSays done done' path =
+    (length done' ≡ length done) ×
+      ((j : ℕ) → At done j true ⊎ ((i : ℕ) × At path i j) → At done' j true) ×
+      ((j : ℕ) → At done' j true → At done j true ⊎ ((i : ℕ) × At path i j))
+
+abbrev EmitSays : List Request → Name → List Step → List Step → List ℕ → Bool → Type 0
+EmitSays requests temporary old new path closed =
+    (closed ≡ false → Chained requests old new path) ×
+      (closed ≡ true → Cycled requests temporary old new path)
+
+-- What `order` knows before the request at `start`.
+abbrev SoFar : List Request → Name → ℕ → List Bool → List Step → Type 0
+SoFar requests temporary start done steps =
+    (start ≤ length requests) × (length done ≡ length requests) ×
+      ((names : Folder) → Fits names requests temporary →
+        Runs names requests steps names (map (place requests done) names)) ×
+      ((j : ℕ) (request : Request) → j < start → At requests j request →
+        At done j true ⊎ (same request.from request.to ≡ true))
+
+-- A turn of the loop that walks.
+walked_on : (requests : List Request) (temporary : Name) (blocked_by : List (Option ℕ))
+    (start : ℕ) (done done' : List Bool) (old new : List Step) (path : List ℕ) (closed : Bool) →
+    length blocked_by ≡ length requests → Blocked requests blocked_by →
+    NotBlocked requests blocked_by → start < length requests →
+    WalkSays start blocked_by done path closed → EmitSays requests temporary old new path closed →
+    MarkSays done done' path →
+    SoFar requests temporary start done old → SoFar requests temporary (start + 1) done' new
+walked_on requests temporary blocked_by start done done' old new path closed long blocked
+    not_blocked exists (begins, exist, each, single, fresh, end, closes) (chain, cycle)
+    (same_length, marks, only) (_, long_done, runs, all) =
+    (omega exists, same_length ∙ long_done,
+      (λ names fits.
+        turn_runs names requests temporary blocked_by done done' old new start path closed fits
+          (record {
+            long = long;
+            long_done = long_done;
+            long_after = same_length ∙ long_done;
+            blocked = blocked;
+            not_blocked = not_blocked;
+            exist = λ i j there. omega (exist i j there, long);
+            each = each;
+            single = single;
+            fresh = fresh;
+            marks = marks;
+            marks_no_other = only;
+          })
+          begins end closes chain cycle (runs names fits)),
+      (λ j request less there.
+        let cases : (j < start) ⊎ (j ≡ start) = omega less in
+        elim cases [
+            inl before ↦ elim (all j request before there) [
+                inl was ↦ inl (marks j (inl was))
+              | inr self ↦ inr self ]
+          | inr here ↦ inl (marks j (inr (0, subst (At path 0) (sym here) begins))) ]))
+
+-- A turn that has nothing to do.
+passed_over : (requests : List Request) (temporary : Name) (start : ℕ) (done : List Bool)
+    (steps : List Step) → start < length requests →
+    ((request : Request) → At requests start request →
+      At done start true ⊎ (same request.from request.to ≡ true)) →
+    SoFar requests temporary start done steps → SoFar requests temporary (start + 1) done steps
+passed_over requests temporary start done steps exists here (_, long, runs, all) =
+    (omega exists, long, runs, λ j request less there.
+      let cases : (j < start) ⊎ (j ≡ start) = omega less in
+      elim cases [
+          inl before ↦ all j request before there
+        | inr is ↦
+            subst (λ k. At done k true ⊎ (same request.from request.to ≡ true)) (sym is)
+              (here request (subst (λ k. At requests k request) is there)) ])
+
+pub planner-order-loop-start-preserved {𝓁} : planner-order-loop-start-preserved-goal {𝓁}
+planner-order-loop-start-preserved known =
+    let requests = known.args.requests.now in
+    let temporary = known.args.temporary.now in
+    let start = known.loop-start.start in
+    let done = known.loop-start.done in
+    let steps = known.loop-start.steps in
+    let blocked_by = known.blockers-blocked_by.result in
+    let done' = known.after-if-not-deref.done in
+    let steps' = known.after-if-not-deref.steps in
+    let blockers = known.blockers-blocked_by.ensures in
+    let exists : start < length requests = at_bound requests start known.element-requests.is in
+    let next : SoFar requests temporary (start + 1) done' steps' =
+      elim known.after-if-not-deref.branch [
+        inl way ↦
+          let path = way.walk-path.result.0 in
+          let closed = way.walk-path.result.1 in
+          let walk = way.walk-path.ensures in
+          let mark = way.mark.ensures in
+          let walk_says : WalkSays start blocked_by done path closed =
+              subst (λ b. WalkSays start b done path closed) way.deref-then-not-same.ensures.value
+                (subst (λ d. WalkSays start way.deref-then-not-same.result.now d path closed)
+                  way.deref-then-not-same-2.ensures.value
+                  (walk.begins, walk.requests_exist, walk.each_blocks_next, walk.no_repeats,
+                    walk.none_done, walk.free_end, walk.cycle)) in
+          let emit_says : EmitSays requests temporary steps way.borrow-emit.new path closed =
+              subst (λ p. EmitSays requests temporary steps way.borrow-emit.new p closed)
+                way.deref-then-not-same-3.ensures.value
+                (way.emit.ensures.chain, way.emit.ensures.cycle) in
+          let mark_says : MarkSays done way.borrow-deref_mut.new path =
+              let path' = way.deref-then-not-same-4.result.now in
+              subst (λ p. MarkSays done way.borrow-deref_mut.new p)
+                way.deref-then-not-same-4.ensures.value
+                (subst (λ d. MarkSays d way.borrow-deref_mut.new path')
+                  way.deref_mut.ensures.before
+                  (subst (λ d. MarkSays way.deref_mut.result.old d path')
+                    way.deref_mut.ensures.after
+                    (mark.same_length, mark.marks, mark.marks_no_other))) in
+          subst (λ d. SoFar requests temporary (start + 1) d steps') (sym way.done-is)
+            (subst (λ s. SoFar requests temporary (start + 1) way.borrow-deref_mut.new s)
+              (sym way.steps-is)
+              (walked_on requests temporary blocked_by start done way.borrow-deref_mut.new steps
+                way.borrow-emit.new path closed blockers.same_length blockers.blocked
+                blockers.not_blocked exists walk_says emit_says mark_says
+                known.loop-start.invariant))
+      | inr way ↦
+          let request = known.element-requests.value in
+          let here : (r : Request) → At requests start r →
+              At done start true ⊎ (same r.from r.to ≡ true) =
+              λ r there. elim way.not-then-not-deref.branch [
+                  inl was ↦
+                    inl (subst (λ d. At d start true) known.deref.ensures.value
+                      (known.element-value.is ∙ ap Some was.if-not-deref.is))
+                | inr self ↦
+                    let which : request ≡ r = grind_qf only (known.element-requests.is, there) in
+                    inr (subst (λ r. same r.from r.to ≡ true) which
+                      (ap (λ n. same n request.to) (sym self.deref-then-not-deref.ensures.value)
+                        ∙ ap (same self.deref-then-not-deref.result.now)
+                            (sym self.deref-then-not-deref-2.ensures.value)
+                        ∙ sym self.same.ensures.value ∙ self.if-not-same.is)) ] in
+          subst (λ d. SoFar requests temporary (start + 1) d steps') (sym way.done-is)
+            (subst (λ s. SoFar requests temporary (start + 1) done s) (sym way.steps-is)
+              (passed_over requests temporary start done steps exists here
+                known.loop-start.invariant)) ] in
+    subst (λ n. SoFar requests temporary n done' steps') (sym known.start.is) next
+
+pub planner-order-returns-clause-steps_run {𝓁} : planner-order-returns-clause-steps_run-goal {𝓁}
+planner-order-returns-clause-steps_run known names once exist leave unused =
+    let requests = known.args.requests.now in
+    let (_, long, runs, all) = known.loop-start.invariant in
+    end_runs names requests known.loop-start.done known.loop-start.steps long
+      (runs names
+        (record {
+          once = once;
+          exist = exist;
+          leave = leave;
+          sources_differ = known.requires.sources_differ;
+          targets_differ = known.requires.targets_differ;
+          good = known.requires.requests_valid;
+          good_temporary = known.requires.temporary_valid;
+          free_temporary = unused;
+        }))
+      (λ j request there.
+        all j request
+          (omega (at_bound requests j there, known.loop-start-test.is, known.len.ensures.value))
+          there)

@@ -1,16 +1,48 @@
 -- What it means that a request has no problem, and what follows from that.
 
 from Rattle.renamer.types use
-    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing, SourceTwice,
-    TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request
+    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing,
+    SourceTwice, TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request
 from Rattle.renamer.specs use
-    At, Folder, Justified, Name, contains, distinct, sources, targets, unclaimed, valid
-from Rattle.renamer.crate.proofs.Names use at_map, contains_at, distinct_only_if, from_map
+    At, EveryRequestMet, Folder, Justified, Name, contains, distinct, renamed, same, sources,
+    targets, unclaimed, valid, wanted
+from Rattle.renamer.crate.proofs.Names use
+    at_map, contains_at, distinct_only_if, find, from_map, same_equal, same_self
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, Some, [], false, inl, inr, refl, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌
+    Bool, List, Some, [], cond, false, inl, inr, refl, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
-from std.Path use subst, sym, ◌∙◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub some_injective : {A : Type 0} {x y : A} → Some x ≡ Some y → x ≡ y
+some_injective equal = grind_qf
+
+sure : (b : Bool) → (b ≡ false → ⊥) → b ≡ true
+sure true never = refl
+sure false never = absurd (never refl)
+
+-- The name wanted for a file is the target of the only request for it.
+wanted_is : (requests : List Request) (j : ℕ) (request : Request) →
+    ((i k : ℕ) (name : Name) →
+      At (sources requests) i name → At (sources requests) k name → i ≡ k) →
+    At requests j request → wanted requests request.from ≡ request.to
+wanted_is [] j request differ there = absurd grind_qf
+wanted_is (first ∷ rest) zero request differ there =
+    ap (λ r. cond (same request.from r.from) r.to (wanted rest request.from)) (some_injective there)
+      ∙ ap (λ b. cond b request.to (wanted rest request.from)) (same_self request.from)
+wanted_is (first ∷ rest) (suc j) request differ there =
+    go (same request.from first.from) refl
+      (wanted_is rest j request
+        (λ i k name one two. omega (differ (suc i) (suc k) name one two)) there)
+  where
+    go : (b : Bool) → same request.from first.from ≡ b →
+        wanted rest request.from ≡ request.to →
+        cond (same request.from first.from) first.to (wanted rest request.from) ≡ request.to
+    go false other later = ap (λ b. cond b first.to (wanted rest request.from)) other ∙ later
+    go true equal _ =
+        let source : At (sources rest) j request.from = at_map (λ r. r.from) rest j request there in
+        absurd (omega (differ 0 (suc j) request.from
+          (ap Some (sym (same_equal request.from first.from equal))) source))
 
 -- No reason to refuse holds of the request at position `at`. The contracts of `classify` and
 -- `first_problem` spell this out.
@@ -49,9 +81,6 @@ at_target : (requests : List Request) (i : ℕ) (request : Request) (name : Name
     At requests i request → request.to ≡ name → At (targets requests) i name
 at_target requests i request name there is =
     subst (λ n. At (targets requests) i n) is (at_map (λ r. r.to) requests i request there)
-
-pub some_injective : {A : Type 0} {x y : A} → Some x ≡ Some y → x ≡ y
-some_injective equal = grind_qf
 
 -- What is false of one item is false of an item that is equal to it.
 refute : {A : Type 0} {x y : A} (P : A → Type 0) → Some x ≡ Some y → (P x → ⊥) → P y → ⊥
@@ -126,3 +155,48 @@ nothing_to_refuse names requests candidates once good fine free =
     | NoFreeTemporary ↦ λ none.
         let (i, candidate, there, ok, unused) = free in
         grind_qf (none i candidate there, ok, unused) ]
+
+-- What else follows for every request, if none has a problem.
+pub names_valid : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (i : ℕ) (request : Request) → At requests i request →
+    (valid request.from ≡ true) × (valid request.to ≡ true)
+names_valid names requests fine i request there =
+    (sure (valid request.from) (λ bad. refuse (inl bad)),
+      sure (valid request.to) (λ bad. refuse (inr bad)))
+  where
+    refuse : (valid request.from ≡ false) ⊎ (valid request.to ≡ false) → ⊥
+    refuse bad = fine i 0 0 0 (InvalidRequest i) refl (request, there, bad)
+
+pub sources_exist : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (i : ℕ) (name : Name) → At (sources requests) i name → contains names name ≡ true
+sources_exist names requests fine i name there =
+    let (request, here, is) = from_map (λ r. r.from) requests i name there in
+    subst (λ n. contains names n ≡ true) is
+      (sure (contains names request.from) (λ bad.
+        fine i 1 0 0 (SourceMissing i) refl (request, here, bad)))
+
+pub holders_leave : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (i : ℕ) (name : Name) → At (targets requests) i name → contains names name ≡ true →
+    contains (sources requests) name ≡ true
+holders_leave names requests fine i name there taken =
+    let (request, here, is) = from_map (λ r. r.to) requests i name there in
+    let (holder, stands) = find names name taken in
+    sure (contains (sources requests) name) (λ bad.
+      fine i 4 0 holder (TargetTaken i holder) refl
+        (request, here, subst (At names holder) (sym is) stands,
+          subst (λ n. contains (sources requests) n ≡ false) (sym is) bad))
+
+-- Each request's file is there, and the name that is wanted for it is the request's target.
+pub all_met : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) → EveryRequestMet names requests
+all_met names requests fine j request there =
+    let source = at_map (λ r. r.from) requests j request there in
+    let (i, here) =
+        find names request.from (sources_exist names requests fine j request.from source) in
+    (i, here,
+      subst (At (renamed requests names) i)
+        (wanted_is requests j request (sources_differ names requests fine) there)
+        (at_map (wanted requests) names i request.from here))

@@ -1,13 +1,27 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Plan ⦃this_target : ThisTarget⦄ where
 
--- The answers to the goals of `plan`. The goals about its steps are still open.
+-- The answers to the goals of `plan`: each follows from the checks and the contract of `order`.
 
 from Rattle.renamer.crate.needs use
+    planner-plan-at-returns-clause-reaches_goal,
+    planner-plan-order-requires-clause-requests_valid-goal,
     planner-plan-order-requires-clause-sources_differ-goal,
     planner-plan-order-requires-clause-targets_differ-goal,
-    planner-plan-returns-clause-no_reason_to_refuse-goal
-from Rattle.renamer.crate.proofs.Requests use nothing_to_refuse, sources_differ, targets_differ
+    planner-plan-returns-clause-at_most_one_temporary-goal,
+    planner-plan-returns-clause-every_request_met-goal,
+    planner-plan-returns-clause-no_reason_to_refuse-goal,
+    planner-plan-returns-clause-only_requested_moves-goal,
+    planner-plan-returns-clause-only_valid_names-goal,
+    planner-plan-returns-clause-reaches_goal-goal
+from Rattle.renamer.crate.proofs.Requests use
+    all_met, holders_leave, names_valid, nothing_to_refuse, sources_differ, sources_exist,
+    some_injective, targets_differ
+from Rattle.renamer.types use model-Refusal as Refusal, model-Step as Step
+from Rattle.renamer.specs use
+    AtMostOneTemporary, OnlyRequestedMoves, OnlyValidNames, renamed, run, unclaimed
+from RattleGenerated.Prelude use List, Ok, Result, Some, true, ◌≡◌
+from std.Path use subst, sym, ◌∙◌
 
 pub planner-plan-order-requires-clause-sources_differ {𝓁} :
     planner-plan-order-requires-clause-sources_differ-goal {𝓁}
@@ -32,3 +46,67 @@ planner-plan-returns-clause-no_reason_to_refuse known _ _ =
         let (candidate, there, good, unused) =
             known.free_candidate-chosen.ensures.free chosen known.in-Some-free_candidate.is in
         (chosen, candidate, there, good, unused))
+
+pub planner-plan-order-requires-clause-requests_valid {𝓁} :
+    planner-plan-order-requires-clause-requests_valid-goal {𝓁}
+planner-plan-order-requires-clause-requests_valid known =
+    names_valid known.args.names.now known.args.requests.now
+      (known.first_problem.ensures.complete known.in-None-first_problem.is)
+
+pub planner-plan-returns-clause-every_request_met {𝓁} :
+    planner-plan-returns-clause-every_request_met-goal {𝓁}
+planner-plan-returns-clause-every_request_met known _ _ =
+    all_met known.args.names.now known.args.requests.now
+      (known.first_problem.ensures.complete known.in-None-first_problem.is)
+
+-- The four lines about the steps, for the steps that `order` returns. The checks have shown all that
+-- its contract asks of the folder.
+steps_run {𝓁} : (known : planner-plan-at-returns-clause-reaches_goal {𝓁}) →
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let steps = known.order.result in
+    (run steps names ≡ Some (renamed requests names)) ×
+      OnlyRequestedMoves names requests steps × OnlyValidNames steps ×
+      AtMostOneTemporary names requests steps
+steps_run known =
+    let names = known.args.names.now in
+    let requests = known.args.requests.now in
+    let fine = known.first_problem.ensures.complete known.in-None-first_problem.is in
+    let (candidate, there, _, unused) =
+        known.free_candidate-chosen.ensures.free known.in-Some-free_candidate.field-0
+          known.in-Some-free_candidate.is in
+    let same_name : candidate ≡ known.deref.result.now =
+        some_injective (sym there ∙ known.element-candidates.is)
+          ∙ sym known.deref.ensures.value in
+    known.order.ensures.steps_run names
+      (known.folder_problem.ensures.all_distinct known.in-None.is)
+      (sources_exist names requests fine) (holders_leave names requests fine)
+      (subst (λ name. unclaimed names requests name ≡ true) same_name unused)
+
+-- What holds of the steps that `order` returns holds of the steps in the result.
+returned : (P : List Step → Type 0) (mine steps : List Step) →
+    ◌≡◌ {A = Result (List Step) Refusal} (Ok mine) (Ok steps) → P mine → P steps
+returned P mine steps is holds = subst P grind_qf holds
+
+pub planner-plan-returns-clause-reaches_goal {𝓁} : planner-plan-returns-clause-reaches_goal-goal {𝓁}
+planner-plan-returns-clause-reaches_goal known steps is =
+    let names = known.args.names.now in
+    returned (λ s. run s names ≡ Some (renamed known.args.requests.now names)) known.order.result
+      steps is (steps_run known).0
+
+pub planner-plan-returns-clause-only_requested_moves {𝓁} :
+    planner-plan-returns-clause-only_requested_moves-goal {𝓁}
+planner-plan-returns-clause-only_requested_moves known steps is =
+    returned (OnlyRequestedMoves known.args.names.now known.args.requests.now) known.order.result
+      steps is (steps_run known).1
+
+pub planner-plan-returns-clause-only_valid_names {𝓁} :
+    planner-plan-returns-clause-only_valid_names-goal {𝓁}
+planner-plan-returns-clause-only_valid_names known steps is =
+    returned OnlyValidNames known.order.result steps is (steps_run known).2
+
+pub planner-plan-returns-clause-at_most_one_temporary {𝓁} :
+    planner-plan-returns-clause-at_most_one_temporary-goal {𝓁}
+planner-plan-returns-clause-at_most_one_temporary known steps is =
+    returned (AtMostOneTemporary known.args.names.now known.args.requests.now) known.order.result
+      steps is (steps_run known).3
