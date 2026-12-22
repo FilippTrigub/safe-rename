@@ -5,6 +5,35 @@
 
 use crate::model::{Name, Refusal, Request, Step};
 use crate::temporary::is_leftover;
+use std::io;
+
+// Linux's error numbers for a flag or a call that it doesn't support.
+const INVALID_ARGUMENT: i32 = 22;
+const NO_SUCH_CALL: i32 = 38;
+
+const NOT_SUPPORTED: &str = "Linux or the file system can't rename here without the risk of \
+overwriting a file, and this tool never takes that risk.\n";
+
+const BY_HAND: &str = "\
+To finish, carry out the steps that are not done by hand, in this order. Don't run the same
+command again: it would start from the names as they are now.
+";
+
+/// Why the tool stops before it has run all steps.
+#[derive(Drop)]
+pub struct Stop {
+    /// How many steps are done.
+    pub done: usize,
+    pub trouble: Trouble,
+}
+
+#[derive(Drop)]
+pub enum Trouble {
+    /// The next step could not be printed, so it was not tried.
+    Print(String),
+    /// The next step was tried and failed.
+    Rename(io::Error),
+}
 
 pub fn quoted(name: &[u8]) -> String {
     format!("\"{}\"", name.escape_ascii())
@@ -41,6 +70,87 @@ pub fn done_text(steps: &[Step]) -> String {
         1 => String::from("Done: 1 rename.\n"),
         count => format!("Done: {count} renames.\n"),
     }
+}
+
+/// What the tool says on standard error if all steps are done, but `done_text` can't be printed.
+pub fn unsaid_text(steps: &[Step], problem: &str) -> String {
+    match steps.len() {
+        1 => format!("Error: the only step is done, but {problem}\n"),
+        count => format!("Error: all {count} steps are done, but {problem}\n"),
+    }
+}
+
+/// Why the tool stopped, which steps are done and which are not, and what the user can do.
+pub fn stop_text(steps: &[Step], stop: &Stop) -> String {
+    let done = stop.done;
+    let next = done.saturating_add(1);
+    let of = format!("step {next} of {}", steps.len());
+    let mut text = String::new();
+    // The position of the first step that was not tried.
+    let mut untried = done;
+    match &stop.trouble {
+        Trouble::Print(problem) => {
+            text.push_str(&format!("Error: stopped before {of}: {problem}\n"));
+            text.push_str(&section_text("Done", steps, 0, done));
+        }
+        Trouble::Rename(error) => {
+            let step = steps.get(done).expect("the step that failed exists");
+            let what = renaming(&step.from, &step.to);
+            text.push_str(&format!("Error: {of} failed: {what}: {error}\n"));
+            if let Some(INVALID_ARGUMENT | NO_SUCH_CALL) = error.raw_os_error() {
+                text.push_str(NOT_SUPPORTED);
+            }
+            text.push_str(&section_text("Done", steps, 0, done));
+            text.push_str(&section_text("Failed", steps, done, next));
+            untried = next;
+        }
+    }
+    text.push_str(&section_text("Not started", steps, untried, steps.len()));
+    if done == 0 {
+        text.push_str("Nothing has been renamed.\n");
+        return text;
+    }
+    if let Some((first, last)) = stranded(steps, done) {
+        text.push_str(&format!(
+            "One file is under a temporary name: it was {}, is now {}, and should be {}.\n",
+            quoted(&first.from),
+            quoted(&first.to),
+            quoted(&last.to)
+        ));
+    }
+    text.push_str(BY_HAND);
+    text
+}
+
+/// The steps from one position up to another, with their numbers in the plan.
+fn section_text(title: &str, steps: &[Step], start: usize, end: usize) -> String {
+    let mut text = String::new();
+    for (step, at) in steps.iter().zip(0usize..) {
+        if start <= at && at < end {
+            let number = at.saturating_add(1);
+            text.push_str(&format!("  {number}. {}\n", renaming(&step.from, &step.to)));
+        }
+    }
+    if text.is_empty() { format!("{title}: none\n") } else { format!("{title}:\n{text}") }
+}
+
+/// If a file is under a temporary name after this many steps: the step that put it there, and the
+/// step that would give it its new name.
+///
+/// Only a file under a temporary name moves twice. So it is there if a step that is not done takes
+/// a file from a name, and the last step so far that used this name put a file there. An earlier
+/// one is not enough, because cycles use the same temporary name, one after the other.
+fn stranded(steps: &[Step], done: usize) -> Option<(&Step, &Step)> {
+    let (before, after) = steps.split_at_checked(done)?;
+    for last in after {
+        let used = before.iter().rev().find(|step| step.from == last.from || step.to == last.from);
+        if let Some(first) = used {
+            if first.to == last.from {
+                return Some((first, last));
+            }
+        }
+    }
+    None
 }
 
 /// The names that an earlier run may have left behind, or nothing if there are none.

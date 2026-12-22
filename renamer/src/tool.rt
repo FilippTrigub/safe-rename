@@ -4,7 +4,10 @@
 use crate::folder::Folder;
 use crate::model::{Request, Step};
 use crate::planner::plan;
-use crate::report::{done_text, leftovers_text, plan_text, quoted, refusal_text, step_text};
+use crate::report::{
+    Stop, Trouble, done_text, leftovers_text, plan_text, quoted, refusal_text, step_text, stop_text,
+    unsaid_text,
+};
 use crate::temporary::candidates;
 use std::env;
 use std::io;
@@ -13,6 +16,7 @@ use std::process::ExitCode;
 // The usage text lists these.
 const REFUSED: u8 = 1;
 const FAILED: u8 = 2;
+const STOPPED: u8 = 3;
 
 // Linux's descriptors.
 const STANDARD_OUTPUT: u32 = 1;
@@ -40,9 +44,13 @@ Names are printed in quotes, with unusual bytes escaped, such as \\n or \\xff.
 The plan goes to standard output, and everything else to standard error.
 
 Exit codes:
-  0  the plan is printed, or there were no arguments
-  1  the renames are refused
-  2  wrong usage, or a system error
+  0  the plan is printed, or with --apply carried out in full, or there were
+     no arguments
+  1  the renames are refused, and nothing is renamed
+  2  wrong usage or an error, and nothing is renamed
+  3  an error after files were renamed. Standard error then lists the steps
+     that are done and those that are not, and names a file that is left
+     under a temporary name
 ";
 
 /// What the user asks for.
@@ -130,17 +138,28 @@ fn apply(folder: &Folder, steps: &[Step]) -> Result<ExitCode, String> {
     if steps.is_empty() {
         return Ok(ExitCode::SUCCESS);
     }
-    execute(folder, steps)?;
-    print(&done_text(steps))?;
-    Ok(ExitCode::SUCCESS)
+    let (code, report) = match execute(folder, steps) {
+        Ok(()) => match print(&done_text(steps)) {
+            Ok(()) => return Ok(ExitCode::SUCCESS),
+            Err(problem) => (STOPPED, unsaid_text(steps, &problem)),
+        },
+        Err(stop) => (if stop.done == 0 { FAILED } else { STOPPED }, stop_text(steps, &stop)),
+    };
+    // If this can't be written either, only the exit code is left to tell of the problem.
+    let _ = warn(&report);
+    Ok(ExitCode::from(code))
 }
 
 /// Runs the steps in order, and prints each before it runs. Stops at the first error.
 #[unconfined]
-fn execute(folder: &Folder, steps: &[Step]) -> Result<(), String> {
-    for (step, at) in steps.iter().zip(0usize..) {
-        print(&step_text(steps, at, step))?;
-        folder.rename_if_free(&step.from, &step.to).map_err(|error| format!("{error}"))?;
+fn execute(folder: &Folder, steps: &[Step]) -> Result<(), Stop> {
+    for (step, done) in steps.iter().zip(0usize..) {
+        if let Err(problem) = print(&step_text(steps, done, step)) {
+            return Err(Stop { done, trouble: Trouble::Print(problem) });
+        }
+        if let Err(error) = folder.rename_if_free(&step.from, &step.to) {
+            return Err(Stop { done, trouble: Trouble::Rename(error) });
+        }
     }
     Ok(())
 }
