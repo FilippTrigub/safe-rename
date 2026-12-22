@@ -1,7 +1,7 @@
 # 01 · Write the specification and contract for review
 
 - **Type:** feature
-- **Status:** in progress
+- **Status:** in review
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** none
 
@@ -15,10 +15,34 @@ This issue has a checkpoint. After the work is merged into the phase branch, its
 
 ## Acceptance criteria
 
-- [ ] `GOAL.md` agrees with the PRD
-- [ ] The specification and the contract cover all five promises, with one plain sentence next to each formal line
-- [ ] The page lists what the model leaves out: other programs changing the folder, crashes, and bugs in Rattle
-- [ ] About ten small facts about the specification are checked by Rattle, most of them negative, such as renaming onto an existing name failing. The unfinished planner may be left out of that build
-- [ ] Changing the definition of running a step so that it ignores a taken target makes at least one fact fail
-- [ ] No axioms are used
+- [x] `GOAL.md` agrees with the PRD
+- [x] The specification and the contract cover all five promises, with one plain sentence next to each formal line
+- [x] The page lists what the model leaves out: other programs changing the folder, crashes, and bugs in Rattle
+- [x] About ten small facts about the specification are checked by Rattle, most of them negative, such as renaming onto an existing name failing. The unfinished planner may be left out of that build
+- [x] Changing the definition of running a step so that it ignores a taken target makes at least one fact fail
+- [x] No axioms are used
 - [ ] The owner has approved the page
+
+## Comments
+
+### 2026-12-22: Ready for the owner's review
+
+Please read `renamer/specs/Lib.antt` and the contract of `plan` in `renamer/src/planner.rt`. `plan` is an unfinished stub that panics, so `./rattle --proved renamer` fails until issue 06.
+
+**Checks.** `./rattle renamer` exits with 0. `renamer/checks/facts.sh` exits with 0: Rattle proves all 15 facts with no axioms, and rejects fact 1 once running a step ignores a taken target. A proved build of the whole crate leaves only the goals about the stub's panic open, so the contract is well formed.
+
+**One contract line goes beyond the PRD's sketch: `every_request_met`.** The PRD says that one equation covers promises 1 to 3. It misses part of promise 2. With `c -> b` and no file `c`, or with both `a -> b` and `a -> c`, a plan could satisfy the equation and silently ignore a request. The extra line states promise 2 for each request.
+
+**Choices where the PRD was silent**
+
+- The order in which problems are reported is not in the public contract. The PRD's five promises ask only for a true reason. Issue 04 proves the order on the inner checks.
+- "At most one file under the temporary name" counts every file whose name was not in the folder and is nobody's target. The plan doesn't say which name is the temporary one.
+- `DuplicateExisting` names the earlier position first. `SourceTwice` and `TargetTwice` only need two different positions.
+- `run` checks for duplicates before each step, as in the PRD's pseudocode. So an empty plan runs on any list.
+
+**What the contract leaves open**, because the PRD doesn't promise it:
+
+- A plan may be returned, though a refusal reason applies, in four cases: the folder has a duplicate or invalid name that no step has to touch, the same request is given twice, or no candidate is free and none is needed.
+- A temporary name need not be one of the candidates.
+- A file mapped to its own name could be moved away and back. So could any other requested file.
+- With no free candidate, every batch may be refused, as the PRD asks.
