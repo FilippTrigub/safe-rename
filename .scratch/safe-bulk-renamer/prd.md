@@ -1,7 +1,7 @@
 # Safe bulk renamer: a proved planner and a thin command-line tool
 
 - **Type:** feature
-- **Status:** in progress
+- **Status:** in review
 
 ## Goal
 
@@ -259,3 +259,49 @@ Known gaps:
 - The contract would also allow three more things that the planner doesn't do: a temporary name that is not one of the candidates, the steps of a cycle mixed with others, and a needless detour of a requested file through a temporary name.
 - Three refusals (a repeated name in the folder list, an invalid existing name, no free temporary name) can't be provoked with real files. The planner's examples cover them, but nothing tests the text that the tool prints for them.
 - Not tested: a kill or a power cut during a run, network file systems, and a file system that really lacks the no-overwrite flag. That last error is simulated.
+
+### 2026-12-22: Code review done, ready for the owner
+
+The review of `main...HEAD` found nothing critical and no way for the tool itself to overwrite or lose a file. Every finding that keeps to this plan is fixed (`fe8ad4e` to `cb8ef6a`). The main ones were in the text after a stop: it is now true even if an error arrives after the rename took place, and it no longer leads the user to a plain `mv`.
+
+Open, for the owner to decide:
+
+- **S1, S2:** the proved code changes lists in place, against a general style rule, and has five similar scans. Recommended: leave it, since a change reopens finished proofs.
+- **`rattle`:** its memory limit allows the same amount again in swap, and its container can write the whole repository.
+- **`setup.sh`:** its Debian base images are not pinned by digest. The compiler comes from an unofficial build, whose library proofs are taken on trust.
+
+## Proof
+
+Run on `cb8ef6a`, 2026-12-22. Open rows come first.
+
+| Claim | Result | Evidence |
+|---|---|---|
+| A kill or power cut during a run | **Not tested** | Out of scope above |
+| Network file systems, and one that lacks the no-overwrite flag | **Not tested** | Both errors are only simulated. On an SMB share, a "permission denied" might arrive after a rename took place, and the report would then be wrong |
+| The printed text for `DuplicateExisting`, `InvalidExisting` and `NoFreeTemporary` | **Not tested** | Real folders don't lead to them. The planner's examples cover the refusals themselves |
+| All five promises hold for every input, with no axioms | Passed | `./rattle --proved renamer`, exit 0; `proofs.sh` |
+| The specification means what it says | Passed | `facts.sh`: 15 facts, and one fails when a taken target is ignored |
+| Planted bugs make the proof fail | Passed | `planted_bugs.py`: 16 of 16 caught, 2 harmless changes let through |
+| The planner's examples | Passed | `examples.sh`: 26 of 26 |
+| The plan checker rejects bad plans | Passed | `check_plan.py`: 20 tests |
+| Without `--apply` nothing changes | Passed | `dry_run.py`: 41 tests on real files |
+| `--apply` gives the right folder, never overwrites, and stops with a true report | Passed | `apply.py`: 36 tests, with 2,000 random batches and a foreign file at each of 17 steps |
+| One no-overwrite rename per step, and no other | Passed | `trace.py`, with strace |
+| A single place in the code renames | Passed | `one_rename.py`: 4 tests |
+
+A three-way cycle, run by hand in a fresh scratch folder, where each file held its old name:
+
+```
+Plan with 4 steps:
+1. "a" -> "renamer-tmp-8998170709983eee"
+2. "c" -> "a"
+3. "b" -> "c"
+4. "renamer-tmp-8998170709983eee" -> "b"
+Step 1 of 4: "a" -> "renamer-tmp-8998170709983eee"
+Step 2 of 4: "c" -> "a"
+Step 3 of 4: "b" -> "c"
+Step 4 of 4: "renamer-tmp-8998170709983eee" -> "b"
+Done: 4 renames.
+```
+
+Afterwards `a` held "was c", `b` held "was a" and `c` held "was b".
