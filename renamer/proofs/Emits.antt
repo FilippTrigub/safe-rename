@@ -4,12 +4,12 @@ from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use
     At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed, valid
 from Rattle.renamer.crate.proofs.Names use
-    absent, at_map, contains_at, from_map, same_equal, same_self
+    absent, at_map, contains_at, find, from_map, same_equal, same_self
 from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
 from Rattle.renamer.crate.proofs.Requests use some_injective
 from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs, runs_append, runs_distinct
 from Rattle.renamer.crate.proofs.Spots use
-    Fits, find, place, place_cases, place_of, place_other, replace_distinct, replaced,
+    Fits, place, place_cases, place_of, place_other, replace_distinct, replaced,
     same_position, spot
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use

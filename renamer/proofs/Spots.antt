@@ -5,7 +5,7 @@ from Rattle.renamer.specs use
     At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed,
     valid, wanted
 from Rattle.renamer.crate.proofs.Names use
-    absent, at_map, contains_at, distinct_if, distinct_only_if, from_map, same_equal, same_self
+    absent, at_map, contains_at, distinct_if, distinct_only_if, find, from_map, same_equal, same_self
 from Rattle.renamer.crate.proofs.Requests use some_injective
 from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs
 from Prim.Native.Nat use suc, zero
@@ -48,18 +48,6 @@ pub record Fits (names : Folder) (requests : List Request) (temporary : Name) : 
   pub free_temporary : unclaimed names requests temporary ≡ true
 
 -- NAMES IN LISTS
-
-pub find : (names : List Name) (name : Name) → contains names name ≡ true →
-    (i : ℕ) × At names i name
-find [] name is = absurd grind_qf
-find (first ∷ rest) name is = go (same first name) refl (find rest name)
-  where
-    go : (b : Bool) → same first name ≡ b →
-        (contains rest name ≡ true → (i : ℕ) × At rest i name) → (i : ℕ) × At (first ∷ rest) i name
-    go true equal _ = (0, ap Some (same_equal first name equal))
-    go false other later =
-        let (i, there) = later (ap (λ b. b || contains rest name) (sym other) ∙ is) in
-        (suc i, there)
 
 pub not_same : (one other : Name) → same one other ≡ false → same other one ≡ false
 not_same one other differ = go (same other one) refl

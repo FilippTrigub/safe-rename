@@ -21,9 +21,10 @@ pub mod Spots
 -- Why the target of a request is free when it runs, and why the steps for a whole walk run.
 pub mod Emits
 pub mod WalkSteps
--- The answers to goals: about the checks, about the walks, and about `plan` itself.
+-- The answers to goals: about the checks, the walks, their order, and about `plan` itself.
 pub mod Refusals
 pub mod Walks
+pub mod Order
 pub mod Plan
 
 -- This tries every goal that has no answer of its own.

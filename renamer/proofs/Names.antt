@@ -95,3 +95,16 @@ pub contains_found : (found : Option ℕ) (names : List Name) (name : Name) →
     elim found [ Some _ ↦ false | None ↦ true ] ≡ false → contains names name ≡ true
 contains_found (Some i) names name there _ = contains_at names i name (there i refl)
 contains_found None names name there is = grind_qf
+
+-- A name in the list stands somewhere.
+pub find : (names : List Name) (name : Name) → contains names name ≡ true →
+    (i : ℕ) × At names i name
+find [] name is = absurd grind_qf
+find (first ∷ rest) name is = go (same first name) refl (find rest name)
+  where
+    go : (b : Bool) → same first name ≡ b →
+        (contains rest name ≡ true → (i : ℕ) × At rest i name) → (i : ℕ) × At (first ∷ rest) i name
+    go true equal _ = (0, ap Some (same_equal first name equal))
+    go false other later =
+        let (i, there) = later (ap (λ b. b || contains rest name) (sym other) ∙ is) in
+        (suc i, there)

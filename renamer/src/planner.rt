@@ -227,6 +227,27 @@ fn order(requests: &[Request], temporary: &[u8]) -> Vec<Step>
         (i j : ℕ) (name : specs.Name) → specs.At (specs.targets requests.now) i name →
           specs.At (specs.targets requests.now) j name → i ≡ j
     }
+    requires requests_valid {
+        (i : ℕ) (request : Wish) → specs.At requests.now i request →
+          (specs.valid request.from ≡ true) × (specs.valid request.to ≡ true)
+    }
+    requires temporary_valid { specs.valid temporary.now ≡ true }
+    // Take any folder without repeats that has every source, where a file that has a wanted name is
+    // renamed too, and where the temporary name is unclaimed. There, the steps keep every line
+    // that the contract of `plan` has about them. The code does not need the folder.
+    ensures steps_run {
+        (names : List specs.Name) → specs.distinct names ≡ true →
+          ((i : ℕ) (name : specs.Name) → specs.At (specs.sources requests.now) i name →
+            specs.contains names name ≡ true) →
+          ((i : ℕ) (name : specs.Name) → specs.At (specs.targets requests.now) i name →
+            specs.contains names name ≡ true →
+            specs.contains (specs.sources requests.now) name ≡ true) →
+          specs.unclaimed names requests.now temporary.now ≡ true →
+          (specs.run result names ≡ Some (specs.renamed requests.now names)) ×
+            specs.OnlyRequestedMoves names requests.now result ×
+            specs.OnlyValidNames result ×
+            specs.AtMostOneTemporary names requests.now result
+    }
 {
     let blocked_by = blockers(requests);
     let mut done = vec![false; requests.len()];

@@ -3,6 +3,12 @@
 
 use crate::model::{Request, Step};
 
+ghost {
+    from Rattle.renamer.types use model-Request as Wish, model-Step as Move
+};
+ghost { from std.List use map, reverse };
+ghost { from native.List use get_or };
+
 /// Follows the blockers from `start`, and returns the requests on the way. The flag says whether
 /// the walk came back to `start`, which makes the path a cycle. Otherwise the last target is free.
 /// A blocker that is already done has moved away, so its old name is free too.
@@ -73,6 +79,31 @@ pub fn emit(
 )
     requires not_empty { 0 < length path.now }
     requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+    // Without a cycle: a step for each request on the path, from its end to its start. (The empty
+    // request stands for a position that does not exist. No path has one.)
+    ensures chain {
+        closed ≡ false → steps.new ≡ steps.old ++
+            (map
+              (λ j. record {
+                from = (get_or requests.now j (record { from = []; to = [] })).from;
+                to = (get_or requests.now j (record { from = []; to = [] })).to;
+              })
+              (reverse path.now))
+    }
+    // In a cycle: the first file goes to the temporary name, the other requests follow from the
+    // end of the path, and then the first file takes its target.
+    ensures cycle {
+        closed ≡ true → (start : ℕ) (rest : List ℕ) (first : Wish) →
+          path.now ≡ start ∷ rest → specs.At requests.now start first →
+          steps.new ≡ steps.old ++ (record { from = first.from; to = temporary.now } ∷
+            ((map
+                (λ j. record {
+                  from = (get_or requests.now j (record { from = []; to = [] })).from;
+                  to = (get_or requests.now j (record { from = []; to = [] })).to;
+                })
+                (reverse rest))
+              ++ [ record { from = temporary.now; to = first.to } ]))
+    }
 {
     if !closed {
         emit_backwards(steps, path, 0, requests);
@@ -89,6 +120,15 @@ pub fn emit(
 fn emit_backwards(steps: &mut Vec<Step>, path: &[usize], stop: usize, requests: &[Request])
     requires stop_exists { stop ≤ length path.now }
     requires requests_exist { (i j : ℕ) → specs.At path.now i j → j < length requests.now }
+    ensures appended {
+        steps.new ≡ steps.old ++
+            (map
+              (λ j. record {
+                from = (get_or requests.now j (record { from = []; to = [] })).from;
+                to = (get_or requests.now j (record { from = []; to = [] })).to;
+              })
+              (reverse (drop stop path.now)))
+    }
 {
     let mut left = path.len();
     while left > stop {
