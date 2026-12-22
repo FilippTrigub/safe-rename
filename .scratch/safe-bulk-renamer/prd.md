@@ -1,7 +1,7 @@
 # Safe bulk renamer: a proved planner and a thin command-line tool
 
 - **Type:** feature
-- **Status:** in review
+- **Status:** done
 
 ## Goal
 
