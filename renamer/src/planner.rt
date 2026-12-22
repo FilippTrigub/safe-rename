@@ -42,10 +42,74 @@ pub fn plan(names: &[Name], requests: &[Request], candidates: &[Name]) -> Result
           specs.Justified why names.now requests.now candidates.now
     }
 {
+    if let Some(why) = folder_problem(names) {
+        return Err(why);
+    }
+    if let Some(why) = first_problem(names, requests) {
+        return Err(why);
+    }
     let Some(chosen) = free_candidate(names, requests, candidates) else {
         return Err(Refusal::NoFreeTemporary);
     };
     Ok(order(requests, &candidates[chosen]))
+}
+
+/// An invalid name or a name that occurs twice, if the folder list has one.
+#[total]
+fn folder_problem(names: &[Name]) -> Option<Refusal> {
+    let mut i = 0;
+    while i < names.len() {
+        if !is_valid(&names[i]) {
+            return Some(Refusal::InvalidExisting { at: i });
+        }
+        if let Some(first) = position(names, &names[i]) {
+            if first < i {
+                return Some(Refusal::DuplicateExisting { first, second: i });
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The problem of the first request that has one.
+#[total]
+fn first_problem(names: &[Name], requests: &[Request]) -> Option<Refusal> {
+    let mut at = 0;
+    while at < requests.len() {
+        if let Some(why) = classify(names, requests, at) {
+            return Some(why);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// A problem of the request at position `at`, exactly when it has one.
+#[total]
+fn classify(names: &[Name], requests: &[Request], at: usize) -> Option<Refusal>
+    requires request_exists { at < length requests.now }
+{
+    let request = &requests[at];
+    if !is_valid(&request.from) || !is_valid(&request.to) {
+        return Some(Refusal::InvalidRequest { at });
+    }
+    if position(names, &request.from).is_none() {
+        return Some(Refusal::SourceMissing { at });
+    }
+    if let Some(other) = other_request_from(requests, at, &request.from) {
+        return Some(Refusal::SourceTwice { at, other });
+    }
+    if let Some(other) = other_request_to(requests, at, &request.to) {
+        return Some(Refusal::TargetTwice { at, other });
+    }
+    let Some(holder) = position(names, &request.to) else {
+        return None;
+    };
+    if request_from(requests, &request.to).is_none() {
+        return Some(Refusal::TargetTaken { at, holder });
+    }
+    None
 }
 
 /// The first candidate that is valid, not in the folder and nobody's target.
@@ -145,6 +209,32 @@ fn request_to(requests: &[Request], name: &[u8]) -> Option<usize> {
     let mut i = 0;
     while i < requests.len() {
         if same(&requests[i].to, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request, other than the one at `at`, that renames the file `name`.
+#[total]
+fn other_request_from(requests: &[Request], at: usize, name: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < requests.len() {
+        if i != at && same(&requests[i].from, name) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The first request, other than the one at `at`, whose target is `name`.
+#[total]
+fn other_request_to(requests: &[Request], at: usize, name: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < requests.len() {
+        if i != at && same(&requests[i].to, name) {
             return Some(i);
         }
         i += 1;

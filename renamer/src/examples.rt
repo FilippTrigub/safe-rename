@@ -9,7 +9,9 @@ type Answer = Result<Vec<Step>, Refusal>;
 #[unconfined]
 pub fn all_pass() -> bool {
     let plans = plans_pass();
-    plans
+    let refusals = refusals_pass();
+    let names = invalid_names_pass();
+    plans && refusals && names
 }
 
 /// Batches that get a plan. `t` is the first candidate for the temporary name.
@@ -67,6 +69,104 @@ fn plans_pass() -> bool {
         &[("a", "b"), ("b", "a"), ("x", "z")],
         &["../t", "y", "z", "t", "u"],
         steps(&[("a", "t"), ("b", "a"), ("t", "b"), ("x", "z")]),
+    );
+    all
+}
+
+/// Batches that are refused. Each breaks exactly one rule.
+#[unconfined]
+fn refusals_pass() -> bool {
+    let mut all = true;
+    all &= passes(
+        "DuplicateExisting: the folder list has a name twice",
+        &["x", "a", "b", "a"],
+        &[],
+        &["t"],
+        Err(Refusal::DuplicateExisting { first: 1, second: 3 }),
+    );
+    all &= passes(
+        "InvalidExisting: the folder list has an invalid name",
+        &["a", "b/c"],
+        &[],
+        &["t"],
+        Err(Refusal::InvalidExisting { at: 1 }),
+    );
+    all &= passes(
+        "InvalidRequest: ../x is not a name",
+        &["a", "b"],
+        &[("a", "c"), ("b", "../x")],
+        &["t"],
+        Err(Refusal::InvalidRequest { at: 1 }),
+    );
+    all &= passes(
+        "SourceMissing",
+        &["a"],
+        &[("a", "b"), ("c", "d")],
+        &["t"],
+        Err(Refusal::SourceMissing { at: 1 }),
+    );
+    all &= passes(
+        "SourceTwice",
+        &["a", "x"],
+        &[("x", "y"), ("a", "b"), ("a", "c")],
+        &["t"],
+        Err(Refusal::SourceTwice { at: 1, other: 2 }),
+    );
+    all &= passes(
+        "TargetTwice",
+        &["a", "b", "x"],
+        &[("x", "y"), ("a", "c"), ("b", "c")],
+        &["t"],
+        Err(Refusal::TargetTwice { at: 1, other: 2 }),
+    );
+    all &= passes(
+        "TargetTaken: the target is a file that stays",
+        &["a", "x", "b"],
+        &[("x", "y"), ("a", "b")],
+        &["t"],
+        Err(Refusal::TargetTaken { at: 1, holder: 2 }),
+    );
+    all &= passes(
+        "NoFreeTemporary: refused even without a cycle",
+        &["a", "x"],
+        &[("a", "b")],
+        &["../t", "x", "b"],
+        Err(Refusal::NoFreeTemporary),
+    );
+    all &= passes(
+        "the first bad request is reported",
+        &["a", "b"],
+        &[("a", "c"), ("x", "y"), ("b", "..")],
+        &["t"],
+        Err(Refusal::SourceMissing { at: 1 }),
+    );
+    all
+}
+
+/// Targets at the edge of what a valid name is.
+#[unconfined]
+fn invalid_names_pass() -> bool {
+    let (longest, too_long) = ("n".repeat(255), "n".repeat(256));
+    let refused = || Err(Refusal::InvalidRequest { at: 0 });
+    let mut all = true;
+    all &= passes("the empty name is invalid", &["a"], &[("a", "")], &["t"], refused());
+    all &= passes(". is invalid", &["a"], &[("a", ".")], &["t"], refused());
+    all &= passes(".. is invalid", &["a"], &[("a", "..")], &["t"], refused());
+    all &= passes("a NUL is invalid", &["a"], &[("a", "b\0")], &["t"], refused());
+    all &= passes("256 bytes are invalid", &["a"], &[("a", &too_long)], &["t"], refused());
+    all &= passes(
+        "255 bytes are valid",
+        &["a"],
+        &[("a", &longest)],
+        &["t"],
+        steps(&[("a", &longest)]),
+    );
+    all &= passes(
+        "names with a dash, a space or a newline are valid",
+        &["--apply", " "],
+        &[("--apply", "a\nb"), (" ", "...")],
+        &["t"],
+        steps(&[("--apply", "a\nb"), (" ", "...")]),
     );
     all
 }
