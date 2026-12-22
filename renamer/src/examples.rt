@@ -83,7 +83,8 @@ fn plans_pass() -> bool {
     all
 }
 
-/// Batches that are refused. Each breaks exactly one rule.
+/// Batches that are refused. Each breaks exactly one rule, but for the last: it has two bad
+/// requests, and shows which one is reported.
 #[unconfined]
 fn refusals_pass() -> bool {
     let mut all = true;

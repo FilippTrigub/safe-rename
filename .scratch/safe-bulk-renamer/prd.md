@@ -186,7 +186,7 @@ execute(folder_handle, steps):               // the only caller of renameat2
 
 A good test here checks what happens to files, not how the planner works inside. There are two seams, plus checks on the specification:
 
-- **The planner's public function.** The proof covers every input. Examples run through `main`: simple rename, chain, swap, three-way cycle, self-rename, and each kind of refusal. Each refusal example breaks exactly one rule.
+- **The planner's public function.** The proof covers every input. Examples run through `main`: simple rename, chain, swap, three-way cycle, self-rename, and each kind of refusal. Each refusal example breaks exactly one rule, but for the one that shows which of two bad requests is reported.
 - **The built tool on real files,** in freshly created scratch folders only. Tests cover the same examples; names with a leading dash, newline, tab or space, a 255-byte name, and a file called `--apply`; a file created at a target after planning; and a dry run that changes nothing. An `strace` check confirms one no-overwrite rename per step.
 - **The specification itself.** About ten tiny facts, mostly negative, such as "renaming onto an existing name fails". The proof takes the specification on trust, so nothing else checks it.
 - **Planted bugs,** on a copy of the crate and run on demand. They include skipping the temporary name, always refusing, and a walk that ignores requests that are already done.
@@ -196,7 +196,7 @@ A good test here checks what happens to files, not how the planner works inside.
 
 ## References
 
-- `renamer/GOAL.md`: the original goal. The decisions here extend it, and it still needs updating to match.
+- `renamer/GOAL.md`: the original goal. The decisions here extend it, and it has been updated to match.
 - Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`: `rattle/docs/GUIDE.md`, `rattle/docs/REFERENCE.md` and `skills/rattle/SKILL.md` in `github.com/anthropics/rattle`.
 
 ## Further Notes
@@ -256,5 +256,6 @@ Known gaps:
 
 - The contract does not say in which order reasons are reported. Only the code of `plan` puts folder problems first and the temporary name last. "First bad request" is proved, but in the contract of the inner `first_problem`.
 - The contract would allow a file mapped to its own name to take a detour. Examples and tests show that the planner makes no step for it.
+- The contract would also allow three more things that the planner doesn't do: a temporary name that is not one of the candidates, the steps of a cycle mixed with others, and a needless detour of a requested file through a temporary name.
 - Three refusals (a repeated name in the folder list, an invalid existing name, no free temporary name) can't be provoked with real files. The planner's examples cover them, but nothing tests the text that the tool prints for them.
 - Not tested: a kill or a power cut during a run, network file systems, and a file system that really lacks the no-overwrite flag. That last error is simulated.
