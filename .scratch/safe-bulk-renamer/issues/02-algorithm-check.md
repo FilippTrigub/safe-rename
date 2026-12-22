@@ -1,7 +1,7 @@
 # 02 · Check the algorithm on every small case
 
 - **Type:** refinement
-- **Status:** todo
+- **Status:** in progress
 - **Parent:** [Safe bulk renamer](../prd.md)
 - **Blocked by:** none
 
