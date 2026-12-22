@@ -44,5 +44,5 @@ Please read `renamer/specs/Lib.antt` and the contract of `plan` in `renamer/src/
 
 - A plan may be returned, though a refusal reason applies, in four cases: the folder has a duplicate or invalid name that no step has to touch, the same request is given twice, or no candidate is free and none is needed.
 - A temporary name need not be one of the candidates.
-- A file mapped to its own name could be moved away and back. So could any other requested file.
+- A file mapped to its own name could be moved to a temporary name and back. Any other requested file could take a similar detour before it ends up under its new name.
 - With no free candidate, every batch may be refused, as the PRD asks.
