@@ -1,0 +1,128 @@
+-- What it means that a request has no problem, and what follows from that.
+
+from Rattle.renamer.types use
+    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing, SourceTwice,
+    TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request
+from Rattle.renamer.specs use
+    At, Folder, Justified, Name, contains, distinct, sources, targets, unclaimed, valid
+from Rattle.renamer.crate.proofs.Names use at_map, contains_at, distinct_only_if, from_map
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, Some, [], false, inl, inr, refl, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from std.Path use subst, sym, ◌∙◌
+
+-- No reason to refuse holds of the request at position `at`. The contracts of `classify` and
+-- `first_problem` spell this out.
+abbrev pub NoProblem : Folder → List Request → ℕ → Type 0
+NoProblem names requests at =
+    (kind other holder : ℕ) (problem : Refusal) →
+      At
+        [ InvalidRequest at, SourceMissing at, SourceTwice at other, TargetTwice at other,
+          TargetTaken at holder ]
+        kind problem →
+      Justified problem names requests [] → ⊥
+
+-- Another request with the same source, or with the same target, is a reason to refuse.
+pub source_twice : (names : Folder) (requests : List Request) (candidates : List Name)
+    (at other : ℕ) (request : Request) →
+    at ≢ other → At requests at request → At (sources requests) other request.from →
+    Justified (SourceTwice at other) names requests candidates
+source_twice names requests candidates at other request differ there again =
+    let (two, second, equal) = from_map (λ r. r.from) requests other request.from again in
+    (differ, request, two, there, second, sym equal)
+
+pub target_twice : (names : Folder) (requests : List Request) (candidates : List Name)
+    (at other : ℕ) (request : Request) →
+    at ≢ other → At requests at request → At (targets requests) other request.to →
+    Justified (TargetTwice at other) names requests candidates
+target_twice names requests candidates at other request differ there again =
+    let (two, second, equal) = from_map (λ r. r.to) requests other request.to again in
+    (differ, request, two, there, second, sym equal)
+
+at_source : (requests : List Request) (i : ℕ) (request : Request) (name : Name) →
+    At requests i request → request.from ≡ name → At (sources requests) i name
+at_source requests i request name there is =
+    subst (λ n. At (sources requests) i n) is (at_map (λ r. r.from) requests i request there)
+
+at_target : (requests : List Request) (i : ℕ) (request : Request) (name : Name) →
+    At requests i request → request.to ≡ name → At (targets requests) i name
+at_target requests i request name there is =
+    subst (λ n. At (targets requests) i n) is (at_map (λ r. r.to) requests i request there)
+
+pub some_injective : {A : Type 0} {x y : A} → Some x ≡ Some y → x ≡ y
+some_injective equal = grind_qf
+
+-- What is false of one item is false of an item that is equal to it.
+refute : {A : Type 0} {x y : A} (P : A → Type 0) → Some x ≡ Some y → (P x → ⊥) → P y → ⊥
+refute P equal never holds = never (subst P (sym (some_injective equal)) holds)
+
+pub no_problem : (names : Folder) (requests : List Request) (at : ℕ) (request : Request) →
+    At requests at request → valid request.from ≡ true → valid request.to ≡ true →
+    contains names request.from ≡ true →
+    ((i : ℕ) → At (sources requests) i request.from → i ≡ at) →
+    ((i : ℕ) → At (targets requests) i request.to → i ≡ at) →
+    (contains names request.to ≡ false) ⊎ (contains (sources requests) request.to ≡ true) →
+    NoProblem names requests at
+no_problem names requests at request there old new exists alone single free = go
+  where
+    Holds : Refusal → Type 0
+    Holds problem = Justified problem names requests []
+    go : NoProblem names requests at
+    go zero other holder problem is = refute Holds is (λ (one, here, bad). grind (there, here, old, new, bad))
+    go (suc zero) other holder problem is = refute Holds is (λ (one, here, bad). grind (there, here, exists, bad))
+    go (suc (suc zero)) other holder problem is =
+        refute Holds is (λ (differ, one, two, here, second, equal).
+          differ (sym (alone other (at_source requests other two request.from second grind_qf))))
+    go (suc (suc (suc zero))) other holder problem is =
+        refute Holds is (λ (differ, one, two, here, second, equal).
+          differ (sym (single other (at_target requests other two request.to second grind_qf))))
+    go (suc (suc (suc (suc zero)))) other holder problem is =
+        refute Holds is (λ (one, here, taken, bad).
+          grind (there, here, free, bad, contains_at names holder one.to taken))
+    go (suc (suc (suc (suc (suc _))))) other holder problem is = absurd grind_qf
+
+-- If no request has a problem, no two requests share a source or a target.
+pub sources_differ : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (i j : ℕ) (name : Name) → At (sources requests) i name → At (sources requests) j name → i ≡ j
+sources_differ names requests fine i j name one two = elim (same_or_not i j) [
+    inl equal ↦ equal
+  | inr differ ↦
+      let (request, there, is) = from_map (λ r. r.from) requests i name one in
+      absurd (fine i 2 j 0 (SourceTwice i j) refl
+        (source_twice names requests [] i j request differ there
+          (subst (λ n. At (sources requests) j n) (sym is) two))) ]
+
+pub targets_differ : (names : Folder) (requests : List Request) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (i j : ℕ) (name : Name) → At (targets requests) i name → At (targets requests) j name → i ≡ j
+targets_differ names requests fine i j name one two = elim (same_or_not i j) [
+    inl equal ↦ equal
+  | inr differ ↦
+      let (request, there, is) = from_map (λ r. r.to) requests i name one in
+      absurd (fine i 3 j 0 (TargetTwice i j) refl
+        (target_twice names requests [] i j request differ there
+          (subst (λ n. At (targets requests) j n) (sym is) two))) ]
+
+-- Once every check has passed, none of the eight reasons to refuse holds.
+pub nothing_to_refuse : (names : Folder) (requests : List Request) (candidates : List Name) →
+    distinct names ≡ true →
+    ((i : ℕ) (name : Name) → At names i name → valid name ≡ true) →
+    ((at : ℕ) → NoProblem names requests at) →
+    (free : ℕ) × (candidate : Name) × At candidates free candidate ×
+      (valid candidate ≡ true) × (unclaimed names requests candidate ≡ true) →
+    (why : Refusal) → Justified why names requests candidates → ⊥
+nothing_to_refuse names requests candidates once good fine free =
+    elim [
+      DuplicateExisting first second ↦ λ (order, name, one, two).
+        distinct_only_if names once first second name order one two
+    | InvalidExisting at ↦ λ (name, there, bad). grind (good at name there, bad)
+    | InvalidRequest at ↦ fine at 0 0 0 (InvalidRequest at) refl
+    | SourceMissing at ↦ fine at 1 0 0 (SourceMissing at) refl
+    | SourceTwice at other ↦ fine at 2 other 0 (SourceTwice at other) refl
+    | TargetTwice at other ↦ fine at 3 other 0 (TargetTwice at other) refl
+    | TargetTaken at holder ↦ fine at 4 0 holder (TargetTaken at holder) refl
+    | NoFreeTemporary ↦ λ none.
+        let (i, candidate, there, ok, unused) = free in
+        grind_qf (none i candidate there, ok, unused) ]

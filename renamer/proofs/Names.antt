@@ -1,0 +1,97 @@
+-- Lemmas about names and about positions in lists. The loop invariants use the definitions.
+
+from Rattle.renamer.specs use At, Name, contains, distinct, has, same
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], eqb, false, inl, inr, length, not, refl, true, ℕ,
+    ◌&&◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌, ◌||◌
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from std.List use map
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- `item` is not at any of the first `count` positions.
+abbrev pub AbsentBefore : {A : Type 0} → List A → ℕ → A → Type 0
+AbsentBefore list count item = (j : ℕ) → j < count → At list j item → ⊥
+
+pub same_is_list_eq : (one other : Name) → list_eq eqb one other ≡ same one other
+same_is_list_eq [] [] = refl
+same_is_list_eq [] (_ ∷ _) = refl
+same_is_list_eq (_ ∷ _) [] = refl
+same_is_list_eq (a ∷ rest) (b ∷ others) = ap (λ r. eqb a b && r) (same_is_list_eq rest others)
+
+pub same_self : (name : Name) → same name name ≡ true
+same_self [] = refl
+same_self (a ∷ rest) = grind (same_self rest)
+
+pub same_equal : (one other : Name) → same one other ≡ true → one ≡ other
+same_equal [] [] _ = refl
+same_equal [] (_ ∷ _) is = grind_qf
+same_equal (_ ∷ _) [] is = grind_qf
+same_equal (a ∷ rest) (b ∷ others) is = grind (same_equal rest others)
+
+pub contains_at : (names : List Name) (i : ℕ) (name : Name) →
+    At names i name → contains names name ≡ true
+contains_at [] i name there = grind_qf
+contains_at (first ∷ rest) zero name there = grind (same_self name)
+contains_at (first ∷ rest) (suc i) name there = grind (contains_at rest i name there)
+
+pub absent : (names : List Name) (name : Name) →
+    ((i : ℕ) → At names i name → ⊥) → contains names name ≡ false
+absent [] name nowhere = refl
+absent (first ∷ rest) name nowhere =
+    grind (absent rest name (λ i. nowhere (suc i)), nowhere 0, same_equal first name)
+
+-- A search that has passed every position without finding the name shows that it is absent.
+pub absent_after : (names : List Name) (count : ℕ) (name : Name) →
+    AbsentBefore names count name → length names ≤ count → contains names name ≡ false
+absent_after names count name before end =
+    absent names name (λ i there. before i (omega (at_bound names i there, end)) there)
+
+-- A search goes on past a position where another name stands.
+pub absent_next : (names : List Name) (i : ℕ) (item name : Name) →
+    AbsentBefore names i name → At names i item → same item name ≡ false →
+    AbsentBefore names (i + 1) name
+absent_next names i item name before there other j less found =
+    let cases : (j < i) ⊎ (j ≡ i) = omega in
+    elim cases [
+        inl earlier ↦ before j earlier found
+      | inr here ↦ grind (here, there, found, other, same_self name) ]
+
+-- What stands in the image of a list.
+pub at_map : {A B : Type 0} (f : A → B) (list : List A) (i : ℕ) (item : A) →
+    At list i item → At (map f list) i (f item)
+at_map f [] i item there = grind_qf
+at_map f (first ∷ rest) zero item there = grind_qf
+at_map f (first ∷ rest) (suc i) item there = at_map f rest i item there
+
+pub from_map : {A B : Type 0} (f : A → B) (list : List A) (i : ℕ) (image : B) →
+    At (map f list) i image → (item : A) × At list i item × (f item ≡ image)
+from_map f [] i image there = absurd grind_qf
+from_map f (first ∷ rest) zero image there = (first, refl, grind_qf)
+from_map f (first ∷ rest) (suc i) image there = from_map f rest i image there
+
+pub distinct_if : (names : List Name) →
+    ((i j : ℕ) (name : Name) → i < j → At names i name → At names j name → ⊥) →
+    distinct names ≡ true
+distinct_if [] differ = refl
+distinct_if (first ∷ rest) differ =
+    grind (
+      absent rest first (λ i there. differ 0 (suc i) first omega refl there),
+      distinct_if rest (λ i j name less. differ (suc i) (suc j) name omega))
+
+pub distinct_only_if : (names : List Name) → distinct names ≡ true →
+    (i j : ℕ) (name : Name) → i < j → At names i name → At names j name → ⊥
+distinct_only_if [] is i j name less one two = grind_qf
+distinct_only_if (first ∷ rest) is i zero name less one two = omega
+distinct_only_if (first ∷ rest) is zero (suc j) name less one two =
+    grind (contains_at rest j name two)
+distinct_only_if (first ∷ rest) is (suc i) (suc j) name less one two =
+    distinct_only_if rest grind_qf i j name omega one two
+
+-- A search for a name that finds a position shows that the list has the name.
+pub contains_found : (found : Option ℕ) (names : List Name) (name : Name) →
+    ((i : ℕ) → found ≡ Some i → At names i name) →
+    elim found [ Some _ ↦ false | None ↦ true ] ≡ false → contains names name ≡ true
+contains_found (Some i) names name there _ = contains_at names i name (there i refl)
+contains_found None names name there is = grind_qf

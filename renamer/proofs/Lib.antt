@@ -3,3 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 -- Small facts about the specification. checks/facts.sh checks them without the planner.
 pub mod Facts
+-- Lemmas about names and about positions in lists.
+pub mod Names
+-- What it means that a request has no problem, and what follows from that.
+pub mod Requests
