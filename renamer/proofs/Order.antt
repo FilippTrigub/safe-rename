@@ -10,17 +10,16 @@ from Rattle.renamer.crate.needs use
     planner-order-loop-start-preserved-goal, planner-order-returns-clause-steps_run-goal
 from Rattle.renamer.crate.proofs.Emits use move, step_is, step_of
 from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
-from Rattle.renamer.crate.proofs.Requests use some_injective
 from Rattle.renamer.crate.proofs.Runs use Runs
 from Rattle.renamer.crate.proofs.Spots use Fits, place
 from Rattle.renamer.crate.proofs.WalkSteps use
-    Blocked, Chained, Closes, Cycled, FreeEnd, NotBlocked, Walked, end_runs, start_runs, turn_runs
+    Blocked, Chained, Closes, Cycled, FreeEnd, NotBlocked, end_runs, start_runs, turn_runs
 from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use At, Folder, Name, same
 from Rattle.core.specs.Traits.Clone use AreClones, Equal
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], drop, false, inl, inr, length, refl, true, ℕ,
-    ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, List, Option, Some, [], drop, false, inl, inr, length, refl, true, ℕ, ◌+◌, ◌++◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Lists use at_replicate
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next
@@ -51,7 +50,8 @@ one_back : (requests : List Request) (path : List ℕ) (left j : ℕ) (request :
 one_back requests path left j request old now next there here before pushed =
     let f = step_of requests in
     let rest = drop (left + 1) path in
-    let more : map f (reverse (drop left path)) ≡ map f (reverse rest) ++ [ move request.from request.to ] =
+    let more : map f (reverse (drop left path))
+        ≡ map f (reverse rest) ++ [ move request.from request.to ] =
         ap (λ l. map f (reverse l)) (drop_next path left there)
           ∙ ap (map f) (reverse-cons j rest) ∙ map-append f (reverse rest) [ j ]
           ∙ ap (λ s. map f (reverse rest) ++ [ s ]) (step_is requests j request here) in
@@ -81,7 +81,8 @@ order-emit_backwards-loop-left-preserved known =
       one_back requests path known.left.result known.element-path.value request
         known.args.steps.old known.loop-left.steps known.borrow-push.new known.element-path.is
         known.element-requests.is
-        (steps ∙ ap (λ n. known.args.steps.old ++ map (step_of requests) (reverse (drop n path))) left)
+        (steps
+          ∙ ap (λ n. known.args.steps.old ++ map (step_of requests) (reverse (drop n path))) left)
         pushed)
 
 joined : (old middle : List Step) (first last : Step) →
@@ -96,7 +97,8 @@ order-emit-returns-clause-cycle known closed start rest first path_is there =
     let temporary = known.args.temporary.now in
     let request = known.element-requests.value in
     let old = known.args.steps.old in
-    let start_is : known.element-path.value ≡ start = grind_qf only (known.element-path.is, path_is) in
+    let start_is : known.element-path.value ≡ start =
+        grind_qf only (known.element-path.is, path_is) in
     let which : request ≡ first =
         grind_qf only (known.element-requests.is, start_is, there) in
     let from : known.to_vec.result ≡ request.from =
@@ -116,7 +118,8 @@ order-emit-returns-clause-cycle known closed start rest first path_is there =
     let others : known.borrow-emit_backwards-2.new
         ≡ known.borrow-push.new ++ map (step_of requests) (reverse rest) =
         known.emit_backwards-2.ensures.appended
-          ∙ ap (λ l. known.borrow-push.new ++ map (step_of requests) (reverse (drop 1 l))) path_is in
+          ∙ ap (λ l. known.borrow-push.new ++ map (step_of requests) (reverse (drop 1 l)))
+              path_is in
     let returns : known.args.steps.new
         ≡ known.borrow-emit_backwards-2.new ++ [ move temporary first.to ] =
         known.push-2.ensures.value
@@ -254,11 +257,12 @@ planner-order-loop-start-preserved known =
                 way.deref-then-not-same-3.ensures.value
                 (way.emit.ensures.chain, way.emit.ensures.cycle) in
           let mark_says : MarkSays done way.borrow-deref_mut.new path =
+              let path' = way.deref-then-not-same-4.result.now in
               subst (λ p. MarkSays done way.borrow-deref_mut.new p)
                 way.deref-then-not-same-4.ensures.value
-                (subst (λ d. MarkSays d way.borrow-deref_mut.new way.deref-then-not-same-4.result.now)
+                (subst (λ d. MarkSays d way.borrow-deref_mut.new path')
                   way.deref_mut.ensures.before
-                  (subst (λ d. MarkSays way.deref_mut.result.old d way.deref-then-not-same-4.result.now)
+                  (subst (λ d. MarkSays way.deref_mut.result.old d path')
                     way.deref_mut.ensures.after
                     (mark.same_length, mark.marks, mark.marks_no_other))) in
           subst (λ d. SoFar requests temporary (start + 1) d steps') (sym way.done-is)
@@ -307,4 +311,5 @@ planner-order-returns-clause-steps_run known names once exist leave unused =
         }))
       (λ j request there.
         all j request
-          (omega (at_bound requests j there, known.loop-start-test.is, known.len.ensures.value)) there)
+          (omega (at_bound requests j there, known.loop-start-test.is, known.len.ensures.value))
+          there)

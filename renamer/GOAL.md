@@ -115,10 +115,10 @@ is refused.
 ## Done when
 
 **Phase 1**
-- [ ] `./rattle --proved renamer` succeeds, with no axioms allowed
-- [ ] the contract states all five promises above, and the lines that bound the
+- [x] `./rattle --proved renamer` succeeds, with no axioms allowed
+- [x] the contract states all five promises above, and the lines that bound the
       steps in between
-- [ ] examples run correctly: simple rename, chain, swap, three-way cycle, a
+- [x] examples run correctly: simple rename, chain, swap, three-way cycle, a
       name mapped to itself, and each kind of refusal
 - [ ] breaking the planner on purpose makes the proof fail, for example by
       skipping the temporary name or always refusing

@@ -2,24 +2,24 @@
 
 from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use
-    At, AtMostOneTemporary, Folder, Name, OnlyRequestedMoves, OnlyValidNames, contains, distinct,
-    renamed, run, same, sources, targets, unclaimed, valid, wanted
+    At, AtMostOneTemporary, Folder, Name, OnlyRequestedMoves, OnlyValidNames, contains,
+    distinct, renamed, run, same, sources, targets, valid, wanted
 from Rattle.renamer.crate.proofs.Emits use
     PicksOne, marked, marked_before, marked_first, marked_kept, marked_on, marked_only,
     marked_other, length_marked, move, one_aside, one_step, same_flags, step_is, step_of,
     target_free, temporary_free
-from Rattle.renamer.crate.proofs.Names use at_map, contains_at, from_map, same_equal, same_self
+from Rattle.renamer.crate.proofs.Names use at_map, contains_at, same_equal, same_self
 from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
 from Rattle.renamer.crate.proofs.Requests use some_injective
 from Rattle.renamer.crate.proofs.Runs use
     OneTemporary, Runs, runs_append, runs_distinct, runs_moves, runs_one, runs_run, runs_valid
 from Rattle.renamer.crate.proofs.Spots use
     Fits, map_agree, place, place_all, place_none, place_of, place_other, spot
-from Prim.Native.Nat use suc, zero
+from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, refl, true, ℕ, ⊤,
-    ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set, at_set_other, at_set_same, has_some, same_or_not
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, refl, true, ℕ, ⊤, ◌+◌,
+    ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set_other, at_set_same, has_some
 from native.List use length-set, set
 from std.List use map, map-append, map-id, reverse, reverse-cons
 from std.Path use ap, subst, sym, ◌∙◌
@@ -149,7 +149,8 @@ one_more names requests temporary aside done j request rest fits long picks ther
     subst (λ steps. Runs names requests steps (at done) (at (marked done (j ∷ rest))))
       (sym (ap (map (step_of requests)) (reverse-cons j rest)
         ∙ map-append (step_of requests) (reverse rest) [ j ]
-        ∙ ap (λ s. map (step_of requests) (reverse rest) ++ [ s ]) (step_is requests j request there)))
+        ∙ ap (λ s. map (step_of requests) (reverse rest) ++ [ s ])
+            (step_is requests j request there)))
       (runs_append names requests (map (step_of requests) (reverse rest))
         [ move request.from request.to ] (at done) (at before) (at (marked done (j ∷ rest)))
         earlier last)
@@ -197,7 +198,8 @@ path_runs names requests temporary aside done [] fits long picks once _ =
 path_runs names requests temporary aside done (j ∷ rest) fits long picks once
     ((request, there, not_aside, undone, blocker), others) =
     one_more names requests temporary aside done j request rest fits long picks there not_aside
-      undone blocker (path_runs names requests temporary aside done rest fits long picks once others)
+      undone blocker
+      (path_runs names requests temporary aside done rest fits long picks once others)
 
 -- THE TWO KINDS OF WALK
 

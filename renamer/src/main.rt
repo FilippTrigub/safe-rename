@@ -1,4 +1,4 @@
-//! UNFINISHED: runs the examples of the planner. The command-line tool comes later.
+//! Runs the examples of the planner. The command-line tool comes later.
 
 #![targets("x86_64-linux")]
 

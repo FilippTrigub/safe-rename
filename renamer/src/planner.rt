@@ -1,5 +1,4 @@
-//! The planner. UNFINISHED: the checks and the walks are proved, but the steps are not, so
-//! `./rattle --proved renamer` fails. `checks/proofs.sh` checks the proved part.
+//! The planner. `./rattle --proved renamer` proves its whole contract, for every input.
 
 use crate::model::{Name, Refusal, Request, Step};
 use crate::order::{emit, walk};

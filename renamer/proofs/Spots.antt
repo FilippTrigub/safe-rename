@@ -2,17 +2,14 @@
 
 from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use
-    At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed,
-    valid, wanted
+    At, Folder, Name, contains, distinct, replace, same, sources, targets, unclaimed, valid,
+    wanted
 from Rattle.renamer.crate.proofs.Names use
-    absent, at_map, contains_at, distinct_if, distinct_only_if, find, from_map, same_equal, same_self
+    at_map, contains_at, distinct_if, distinct_only_if, from_map, same_equal, same_self
 from Rattle.renamer.crate.proofs.Requests use some_injective
-from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, not, refl, true, ℕ,
-    ◌&&◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, ◌||◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, has_some, same_or_not
+    Bool, List, Some, [], cond, false, inl, inr, length, refl, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌, ◌||◌
 from native.List use set
 from std.List use map
 from std.Path use ap, subst, sym, ◌∙◌
@@ -76,7 +73,8 @@ map_agree f g (first ∷ rest) agree =
     ap (λ n. n ∷ map f rest) (agree 0 first refl)
       ∙ ap (λ l. g first ∷ l) (map_agree f g rest (λ i name there. agree (suc i) name there))
 
-pub map_twice : (f g : Name → Name) (names : Folder) → map g (map f names) ≡ map (λ n. g (f n)) names
+pub map_twice : (f g : Name → Name) (names : Folder) →
+    map g (map f names) ≡ map (λ n. g (f n)) names
 map_twice f g [] = refl
 map_twice f g (first ∷ rest) = ap (λ l. g (f first) ∷ l) (map_twice f g rest)
 
@@ -117,8 +115,10 @@ place_cases (request ∷ rest) (is ∷ done) name long =
                 ∙ absent', skip ∙ placed) ]
 
 -- The place of a file that a request names.
-pub place_of : (requests : List Request) (done : List Bool) (j : ℕ) (request : Request) (is : Bool) →
-    ((i k : ℕ) (name : Name) → At (sources requests) i name → At (sources requests) k name → i ≡ k) →
+pub place_of : (requests : List Request) (done : List Bool) (j : ℕ) (request : Request)
+    (is : Bool) →
+    ((i k : ℕ) (name : Name) →
+      At (sources requests) i name → At (sources requests) k name → i ≡ k) →
     length done ≡ length requests → At requests j request → At done j is →
     place requests done request.from ≡ cond is request.to request.from
 place_of requests done j request is differ long there state =
@@ -228,7 +228,8 @@ replaced f g names p old step once once' there from to others =
                 let equal : i ≡ p = same_position (map f names) once' i p step.from one two in
                 let is : name ≡ old =
                     some_injective (sym here ∙ subst (λ k. At names k old) (sym equal) there) in
-                absurd (grind_qf only (differ, subst (λ n. same n old ≡ true) (sym is) (same_self old)))
+                absurd (grind_qf only (differ,
+                  subst (λ n. same n old ≡ true) (sym is) (same_self old)))
 
 -- A step to a name that is not there keeps the names distinct.
 pub replace_distinct : (step : Step) (now : Folder) → distinct now ≡ true →
@@ -242,7 +243,8 @@ replace_distinct step now once free = distinct_if (replace step now) differ
         cond b step.to one ≡ cond c step.to two → ⊥
     apart i j one two less here there true true is is' equal =
         distinct_only_if now once i j one less here
-          (subst (At now j) (same_equal two step.from is' ∙ sym (same_equal one step.from is)) there)
+          (subst (At now j)
+            (same_equal two step.from is' ∙ sym (same_equal one step.from is)) there)
     apart i j one two less here there true false is is' equal =
         grind_qf only (free, contains_at now j step.to (subst (At now j) (sym equal) there))
     apart i j one two less here there false true is is' equal =

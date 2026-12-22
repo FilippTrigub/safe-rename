@@ -2,12 +2,11 @@
 
 from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use
-    At, AtMostOneTemporary, Folder, OnlyRequestedMoves, OnlyValidNames, distinct, may_run, replace,
-    run, unclaimed, valid
+    At, Folder, OnlyValidNames, distinct, may_run, replace, run, unclaimed, valid
 from Rattle.renamer.crate.proofs.Requests use some_injective
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, refl, take, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌⊎◌
+    Bool, List, None, Option, Some, [], cond, take, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from std.Path use ap, subst, sym, ◌∙◌
 
 -- Two files under unclaimed names are the same file.
@@ -39,7 +38,8 @@ pub runs_append : (names : Folder) (requests : List Request) (one two : List Ste
     Runs names requests (one ++ two) now later
 runs_append names requests [] two now middle later (same, _, _) then =
     subst (λ folder. Runs names requests two folder later) (sym same) then
-runs_append names requests (step ∷ rest) two now middle later (may, once, move, old, new, runs) then =
+runs_append names requests (step ∷ rest) two now middle later
+    (may, once, move, old, new, runs) then =
     (may, once, move, old, new,
       runs_append names requests rest two (replace step now) middle later runs then)
 

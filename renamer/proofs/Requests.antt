@@ -1,8 +1,8 @@
 -- What it means that a request has no problem, and what follows from that.
 
 from Rattle.renamer.types use
-    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing, SourceTwice,
-    TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request
+    DuplicateExisting, InvalidExisting, InvalidRequest, NoFreeTemporary, SourceMissing,
+    SourceTwice, TargetTaken, TargetTwice, model-Refusal as Refusal, model-Request as Request
 from Rattle.renamer.specs use
     At, EveryRequestMet, Folder, Justified, Name, contains, distinct, renamed, same, sources,
     targets, unclaimed, valid, wanted
@@ -23,7 +23,8 @@ sure false never = absurd (never refl)
 
 -- The name wanted for a file is the target of the only request for it.
 wanted_is : (requests : List Request) (j : ℕ) (request : Request) →
-    ((i k : ℕ) (name : Name) → At (sources requests) i name → At (sources requests) k name → i ≡ k) →
+    ((i k : ℕ) (name : Name) →
+      At (sources requests) i name → At (sources requests) k name → i ≡ k) →
     At requests j request → wanted requests request.from ≡ request.to
 wanted_is [] j request differ there = absurd grind_qf
 wanted_is (first ∷ rest) zero request differ there =
@@ -31,7 +32,8 @@ wanted_is (first ∷ rest) zero request differ there =
       ∙ ap (λ b. cond b request.to (wanted rest request.from)) (same_self request.from)
 wanted_is (first ∷ rest) (suc j) request differ there =
     go (same request.from first.from) refl
-      (wanted_is rest j request (λ i k name one two. omega (differ (suc i) (suc k) name one two)) there)
+      (wanted_is rest j request
+        (λ i k name one two. omega (differ (suc i) (suc k) name one two)) there)
   where
     go : (b : Bool) → same request.from first.from ≡ b →
         wanted rest request.from ≡ request.to →
@@ -192,7 +194,8 @@ pub all_met : (names : Folder) (requests : List Request) →
     ((at : ℕ) → NoProblem names requests at) → EveryRequestMet names requests
 all_met names requests fine j request there =
     let source = at_map (λ r. r.from) requests j request there in
-    let (i, here) = find names request.from (sources_exist names requests fine j request.from source) in
+    let (i, here) =
+        find names request.from (sources_exist names requests fine j request.from source) in
     (i, here,
       subst (At (renamed requests names) i)
         (wanted_is requests j request (sources_differ names requests fine) there)

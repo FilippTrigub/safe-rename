@@ -2,23 +2,21 @@
 
 from Rattle.renamer.types use model-Request as Request, model-Step as Step
 from Rattle.renamer.specs use
-    At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed, valid
-from Rattle.renamer.crate.proofs.Names use
-    absent, at_map, contains_at, find, from_map, same_equal, same_self
-from Rattle.renamer.crate.proofs.Paths use EachBlocksNext, NoRepeats, NoneDone
+    At, Folder, Name, contains, distinct, may_run, replace, same, sources, targets, unclaimed,
+    valid
+from Rattle.renamer.crate.proofs.Names use absent, at_map, contains_at, find, from_map
 from Rattle.renamer.crate.proofs.Requests use some_injective
-from Rattle.renamer.crate.proofs.Runs use GoodMove, OneTemporary, Runs, runs_append, runs_distinct
+from Rattle.renamer.crate.proofs.Runs use OneTemporary, Runs
 from Rattle.renamer.crate.proofs.Spots use
-    Fits, place, place_cases, place_of, place_other, replace_distinct, replaced,
-    same_position, spot
+    Fits, place, place_cases, replace_distinct, replaced, same_position, spot
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, not, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌+◌, ◌++◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌⊎◌, ◌||◌
+    Bool, List, Some, [], cond, false, inl, inr, length, not, refl, true, ℕ, ◌&&◌, ◌<◌, ◌∷◌,
+    ◌≡◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use
-    at_bound, at_set, at_set_other, at_set_same, has_some, same_or_not
+    at_bound, at_set, at_set_other, at_set_same, same_or_not
 from native.List use get_or, length-set, set
-from std.List use map, map-append, reverse, reverse-cons
+from std.List use map
 from std.Path use ap, subst, sym, ◌∙◌
 
 -- THE STEPS FOR ONE WALK
@@ -142,7 +140,8 @@ place_claimed names requests done i name long there =
         unclaimed names requests (place requests done name) ≡ false
     stays placed =
         ap (unclaimed names requests) placed
-          ∙ ap (λ b. not b && not (contains (targets requests) name)) (contains_at names i name there)
+          ∙ ap (λ b. not b && not (contains (targets requests) name))
+              (contains_at names i name there)
     claimed : (k : ℕ) (r : Request) (b : Bool) → At requests k r →
         place requests done name ≡ cond b r.to name →
         unclaimed names requests (place requests done name) ≡ false
@@ -200,7 +199,8 @@ pub target_free : (names : Folder) (requests : List Request) (temporary : Name)
     contains (map (spot aside temporary requests done) names) request.to ≡ false
 target_free names requests temporary aside done j request fits long there own blocker =
     absent (map (spot aside temporary requests done) names) request.to (λ i at_i.
-      let (name, here, is) = from_map (spot aside temporary requests done) names i request.to at_i in
+      let (name, here, is) =
+          from_map (spot aside temporary requests done) names i request.to at_i in
       go i name here (aside name) refl is)
   where
     target : At (targets requests) j request.to
