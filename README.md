@@ -137,6 +137,21 @@ fails partway, the tool stops, lists what is done and what isn't, and tells you 
 It works on one folder at a time and has no patterns: you give it the exact names. Very full folders
 are slow, about 2 seconds for 40,000 files.
 
+## How fast is it?
+
+We wrote the same tool in C, Rust, JavaScript and Python, and checked that all versions give the same
+answers on 1,500 random batches. With the same algorithm, Rattle keeps up well:
+
+![Time for 40,000 files with the same algorithm: Rattle --release 672 ms, Rust 962, C 1,054, JavaScript 1,116, Rattle as built above 1,595, Python 3,542. With a hash table instead: C 4.2 ms, Rust 4.6, Python 25.8, JavaScript 33.9](bench/languages.svg)
+
+The algorithm matters more than the language. The proved planner compares each name with all names
+before it, while a hash table finds it at once. You won't notice in a normal folder:
+
+![Rattle's time for six loads, from 0.15 ms for 10 files to 672 ms for 40,000 files with --release, and 1,595 ms with the README's build](bench/rattle.svg)
+
+"README build" is the build command above. For the faster one, add `--release` to it. The
+[full table](bench/table.svg) has all versions and loads, and [`bench/`](bench) has the code.
+
 ## Find your way around
 
 | Path | What is in it |
@@ -145,7 +160,8 @@ are slow, about 2 seconds for 40,000 files.
 | [`renamer/src/planner.rt`](renamer/src/planner.rt), [`order.rt`](renamer/src/order.rt) | The proved planner |
 | [`renamer/proofs/`](renamer/proofs) | The proofs |
 | [`renamer/src/tool.rt`](renamer/src/tool.rt), [`folder.rt`](renamer/src/folder.rt) | The command-line tool around it |
-| [`renamer/checks/`](renamer/checks) | Every check mentioned above, each one a script you can run |
+| [`renamer/checks/`](renamer/checks) | Every check of the tool mentioned above, each one a script you can run |
+| [`bench/`](bench) | The same tool in four other languages, and the speed comparison |
 
 Found a folder where it does the wrong thing, or a hole in the specification? Please
 [open an issue](https://github.com/FilippTrigub/safe-rename/issues). The second kind is the more

@@ -1,0 +1,74 @@
+{
+ "10 files, swap 2": {
+  "rattle-default": 0.18355000000000002,
+  "rattle": 0.15435000000000001,
+  "c": 0.17210000000000003,
+  "rust": 0.23885,
+  "javascript": 19.90865,
+  "python": 8.96885,
+  "c-hashed": 0.206,
+  "rust-hashed": 0.2502,
+  "javascript-hashed": 19.850550000000002,
+  "python-hashed": 8.99805
+ },
+ "1,000 files, swap 2": {
+  "rattle-default": 1.41935,
+  "rattle": 0.6741,
+  "c": 0.90275,
+  "rust": 0.88025,
+  "javascript": 20.81635,
+  "python": 11.526200000000001,
+  "c-hashed": 0.29969999999999997,
+  "rust-hashed": 0.35105,
+  "javascript-hashed": 20.59985,
+  "python-hashed": 9.395700000000001
+ },
+ "10,000 files, swap 2": {
+  "rattle-default": 97.5216,
+  "rattle": 41.719199999999994,
+  "c": 59.9819,
+  "rust": 57.3196,
+  "javascript": 91.2213,
+  "python": 222.5444,
+  "c-hashed": 1.1907999999999999,
+  "rust-hashed": 1.287,
+  "javascript-hashed": 24.9728,
+  "python-hashed": 12.7286
+ },
+ "40,000 files, swap 2": {
+  "rattle-default": 1594.7081,
+  "rattle": 672.0805,
+  "c": 1053.8195,
+  "rust": 962.1574,
+  "javascript": 1115.9629,
+  "python": 3541.5912999999996,
+  "c-hashed": 4.2417,
+  "rust-hashed": 4.6449,
+  "javascript-hashed": 33.869699999999995,
+  "python-hashed": 25.8048
+ },
+ "5,000 files, rename all": {
+  "rattle-default": 239.9751,
+  "rattle": 95.1565,
+  "c": 133.31289999999998,
+  "rust": 135.6355,
+  "javascript": 188.6383,
+  "python": 500.2702,
+  "c-hashed": 2.1576,
+  "rust-hashed": 3.3889,
+  "javascript-hashed": 32.8962,
+  "python-hashed": 25.2432
+ },
+ "5,000 files, rename all, --apply": {
+  "rattle-default": 287.9087,
+  "rattle": 137.28810000000001,
+  "c": 177.783,
+  "rust": 177.5641,
+  "javascript": 237.8413,
+  "python": 547.5466,
+  "c-hashed": 40.280800000000006,
+  "rust-hashed": 42.940599999999996,
+  "javascript-hashed": 80.5439,
+  "python-hashed": 70.5495
+ }
+}

@@ -1,0 +1,318 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1274" width="1240" height="1274" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" role="img">
+<title>Bulk renamer in five languages: median times, ranked for each load</title>
+<rect width="1240" height="1274" fill="#ffffff"/>
+<text x="32.0" y="44.0" font-size="23" fill="#191919" font-weight="700" text-anchor="start">On larger folders the hash table wins; with the same algorithm, Rattle --release leads</text>
+<text x="32.0" y="68.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Median time per run, shorter is better. Each panel has its own scale. Times within 3% or 0.05 ms share a rank (=).</text>
+<rect x="32" y="86" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="50.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle</text>
+<rect x="128" y="86" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="146.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<rect x="179" y="86" width="12" height="12" rx="2" fill="#00b894"/>
+<text x="197.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<rect x="257" y="86" width="12" height="12" rx="2" fill="#f2a600"/>
+<text x="275.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<rect x="389" y="86" width="12" height="12" rx="2" fill="#ee7fac"/>
+<text x="407.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(492.0 92.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="505.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Fastest overall</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(640.0 92.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="653.0" y="97.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Fastest without a hash table (same algorithm)</text>
+<text x="32.0" y="140.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">10 files, swap 2</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(39.0 160.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="52.0" y="165.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: 3-way tie</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(289.0 160.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="302.0" y="165.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: 3-way tie</text>
+<rect x="32.0" y="181" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 194.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="199.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1=</text>
+<text x="86.0" y="199.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Rattle, --release</text>
+<path d="M246.0 186h0.0q2.2 0 2.2 2.2v11.5q0 2.2 -2.2 2.2h-0.0z" fill="#257de0"/>
+<text x="256.2" y="199.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">0.15 ms</text>
+<rect x="32.0" y="209" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 222.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="227.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1=</text>
+<text x="86.0" y="227.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C</text>
+<path d="M246.0 214h0.0q2.5 0 2.5 2.5v11.0q0 2.5 -2.5 2.5h-0.0z" fill="#f47230"/>
+<text x="256.5" y="227.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">0.17 ms</text>
+<rect x="32.0" y="237" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 250.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="255.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1=</text>
+<text x="86.0" y="255.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Rattle, README build</text>
+<path d="M246.0 242h0.0q2.7 0 2.7 2.7v10.7q0 2.7 -2.7 2.7h-0.0z" fill="#257de0"/>
+<text x="256.7" y="255.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">0.18 ms</text>
+<text x="58.0" y="283.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4=</text>
+<text x="86.0" y="283.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C, hash table</text>
+<path d="M246.0 270h0.0q3.0 0 3.0 3.0v10.0q0 3.0 -3.0 3.0h-0.0z" fill="#f47230"/>
+<text x="257.0" y="283.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.21 ms</text>
+<text x="58.0" y="311.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4=</text>
+<text x="86.0" y="311.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M246.0 298h0.0q3.5 0 3.5 3.5v9.0q0 3.5 -3.5 3.5h-0.0z" fill="#00b894"/>
+<text x="257.5" y="311.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.24 ms</text>
+<text x="58.0" y="339.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4=</text>
+<text x="86.0" y="339.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M246.0 326h0.0q3.6 0 3.6 3.6v8.7q0 3.6 -3.6 3.6h-0.0z" fill="#00b894"/>
+<text x="257.6" y="339.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.25 ms</text>
+<text x="58.0" y="367.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">7=</text>
+<text x="86.0" y="367.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M246.0 354h126.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-126.6z" fill="#ee7fac"/>
+<text x="384.6" y="367.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">9.0 ms</text>
+<text x="58.0" y="395.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">7=</text>
+<text x="86.0" y="395.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M246.0 382h127.1q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-127.1z" fill="#ee7fac"/>
+<text x="385.1" y="395.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">9.0 ms</text>
+<text x="58.0" y="423.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9=</text>
+<text x="86.0" y="423.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M246.0 410h285.2q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-285.2z" fill="#f2a600"/>
+<text x="543.2" y="423.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">19.9 ms</text>
+<text x="58.0" y="451.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9=</text>
+<text x="86.0" y="451.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M246.0 438h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#f2a600"/>
+<text x="544.0" y="451.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">19.9 ms</text>
+<path d="M245.5 180v280" stroke="#c2c2c2"/>
+<text x="632.0" y="140.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">1,000 files, swap 2</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(639.0 160.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="652.0" y="165.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: C, hash table</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(889.0 160.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="902.0" y="165.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: Rattle, --release</text>
+<rect x="632.0" y="181" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 194.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="199.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1</text>
+<text x="686.0" y="199.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C, hash table</text>
+<path d="M846.0 186h0.2q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-0.2z" fill="#f47230"/>
+<text x="858.2" y="199.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">0.30 ms</text>
+<text x="658.0" y="227.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">2</text>
+<text x="686.0" y="227.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M846.0 214h0.9q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-0.9z" fill="#00b894"/>
+<text x="858.9" y="227.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.35 ms</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 250.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="255.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">3</text>
+<text x="686.0" y="255.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, --release</text>
+<path d="M846.0 242h5.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-5.4z" fill="#257de0"/>
+<text x="863.4" y="255.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.67 ms</text>
+<text x="658.0" y="283.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4=</text>
+<text x="686.0" y="283.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M846.0 270h8.3q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-8.3z" fill="#00b894"/>
+<text x="866.3" y="283.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.88 ms</text>
+<text x="658.0" y="311.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4=</text>
+<text x="686.0" y="311.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<path d="M846.0 298h8.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-8.6z" fill="#f47230"/>
+<text x="866.6" y="311.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.90 ms</text>
+<text x="658.0" y="339.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6</text>
+<text x="686.0" y="339.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, README build</text>
+<path d="M846.0 326h15.8q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-15.8z" fill="#257de0"/>
+<text x="873.8" y="339.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1.42 ms</text>
+<text x="658.0" y="367.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">7</text>
+<text x="686.0" y="367.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M846.0 354h126.9q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-126.9z" fill="#ee7fac"/>
+<text x="984.9" y="367.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">9.4 ms</text>
+<text x="658.0" y="395.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">8</text>
+<text x="686.0" y="395.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M846.0 382h156.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-156.6z" fill="#ee7fac"/>
+<text x="1014.6" y="395.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">11.5 ms</text>
+<text x="658.0" y="423.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9=</text>
+<text x="686.0" y="423.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M846.0 410h283.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-283.0z" fill="#f2a600"/>
+<text x="1141.0" y="423.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">20.6 ms</text>
+<text x="658.0" y="451.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9=</text>
+<text x="686.0" y="451.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M846.0 438h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#f2a600"/>
+<text x="1144.0" y="451.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">20.8 ms</text>
+<path d="M845.5 180v280" stroke="#c2c2c2"/>
+<text x="32.0" y="512.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">10,000 files, swap 2</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(39.0 532.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="52.0" y="537.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: C, hash table</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(289.0 532.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="302.0" y="537.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: Rattle, --release</text>
+<rect x="32.0" y="553" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 566.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="571.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1</text>
+<text x="86.0" y="571.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C, hash table</text>
+<path d="M246.0 558h0.0q1.6 0 1.6 1.6v12.9q0 1.6 -1.6 1.6h-0.0z" fill="#f47230"/>
+<text x="255.6" y="571.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">1.19 ms</text>
+<text x="58.0" y="599.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">2</text>
+<text x="86.0" y="599.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M246.0 586h0.0q1.7 0 1.7 1.7v12.6q0 1.7 -1.7 1.7h-0.0z" fill="#00b894"/>
+<text x="255.7" y="599.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1.29 ms</text>
+<text x="58.0" y="627.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">3</text>
+<text x="86.0" y="627.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M246.0 614h12.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-12.6z" fill="#ee7fac"/>
+<text x="270.6" y="627.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">12.7 ms</text>
+<text x="58.0" y="655.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4</text>
+<text x="86.0" y="655.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M246.0 642h28.5q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-28.5z" fill="#f2a600"/>
+<text x="286.5" y="655.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">25.0 ms</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 678.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="683.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">5</text>
+<text x="86.0" y="683.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, --release</text>
+<path d="M246.0 670h50.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-50.4z" fill="#257de0"/>
+<text x="308.4" y="683.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">41.7 ms</text>
+<text x="58.0" y="711.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6</text>
+<text x="86.0" y="711.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M246.0 698h70.7q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-70.7z" fill="#00b894"/>
+<text x="328.7" y="711.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">57.3 ms</text>
+<text x="58.0" y="739.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">7</text>
+<text x="86.0" y="739.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<path d="M246.0 726h74.2q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-74.2z" fill="#f47230"/>
+<text x="332.2" y="739.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">60.0 ms</text>
+<text x="58.0" y="767.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">8</text>
+<text x="86.0" y="767.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M246.0 754h114.9q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-114.9z" fill="#f2a600"/>
+<text x="372.9" y="767.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">91.2 ms</text>
+<text x="58.0" y="795.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9</text>
+<text x="86.0" y="795.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, README build</text>
+<path d="M246.0 782h123.1q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-123.1z" fill="#257de0"/>
+<text x="381.1" y="795.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">97.5 ms</text>
+<text x="58.0" y="823.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">10</text>
+<text x="86.0" y="823.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M246.0 810h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#ee7fac"/>
+<text x="544.0" y="823.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">223 ms</text>
+<path d="M245.5 552v280" stroke="#c2c2c2"/>
+<text x="632.0" y="512.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">40,000 files, swap 2</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(639.0 532.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="652.0" y="537.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: C, hash table</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(889.0 532.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="902.0" y="537.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: Rattle, --release</text>
+<rect x="632.0" y="553" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 566.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="571.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1</text>
+<text x="686.0" y="571.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C, hash table</text>
+<path d="M846.0 558h0.0q1.5 0 1.5 1.5v13.0q0 1.5 -1.5 1.5h-0.0z" fill="#f47230"/>
+<text x="855.5" y="571.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">4.2 ms</text>
+<text x="658.0" y="599.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">2</text>
+<text x="686.0" y="599.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M846.0 586h0.0q1.5 0 1.5 1.5v13.0q0 1.5 -1.5 1.5h-0.0z" fill="#00b894"/>
+<text x="855.5" y="599.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">4.6 ms</text>
+<text x="658.0" y="627.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">3</text>
+<text x="686.0" y="627.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M846.0 614h0.0q2.1 0 2.1 2.1v11.8q0 2.1 -2.1 2.1h-0.0z" fill="#ee7fac"/>
+<text x="856.1" y="627.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">25.8 ms</text>
+<text x="658.0" y="655.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4</text>
+<text x="686.0" y="655.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M846.0 642h0.0q2.8 0 2.8 2.8v10.5q0 2.8 -2.8 2.8h-0.0z" fill="#f2a600"/>
+<text x="856.8" y="655.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">33.9 ms</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 678.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="683.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">5</text>
+<text x="686.0" y="683.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, --release</text>
+<path d="M846.0 670h51.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-51.0z" fill="#257de0"/>
+<text x="909.0" y="683.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">672 ms</text>
+<text x="658.0" y="711.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6</text>
+<text x="686.0" y="711.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M846.0 698h74.8q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-74.8z" fill="#00b894"/>
+<text x="932.8" y="711.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">962 ms</text>
+<text x="658.0" y="739.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">7</text>
+<text x="686.0" y="739.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<path d="M846.0 726h82.3q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-82.3z" fill="#f47230"/>
+<text x="940.3" y="739.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1,054 ms</text>
+<text x="658.0" y="767.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">8</text>
+<text x="686.0" y="767.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M846.0 754h87.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-87.4z" fill="#f2a600"/>
+<text x="945.4" y="767.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1,116 ms</text>
+<text x="658.0" y="795.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9</text>
+<text x="686.0" y="795.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, README build</text>
+<path d="M846.0 782h126.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-126.6z" fill="#257de0"/>
+<text x="984.6" y="795.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1,595 ms</text>
+<text x="658.0" y="823.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">10</text>
+<text x="686.0" y="823.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M846.0 810h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#ee7fac"/>
+<text x="1144.0" y="823.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">3,542 ms</text>
+<path d="M845.5 552v280" stroke="#c2c2c2"/>
+<text x="32.0" y="884.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">5,000 files, rename all</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(39.0 904.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="52.0" y="909.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: C, hash table</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(289.0 904.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="302.0" y="909.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: Rattle, --release</text>
+<rect x="32.0" y="925" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 938.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="943.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1</text>
+<text x="86.0" y="943.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C, hash table</text>
+<path d="M246.0 930h0.0q1.5 0 1.5 1.5v13.0q0 1.5 -1.5 1.5h-0.0z" fill="#f47230"/>
+<text x="255.5" y="943.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">2.2 ms</text>
+<text x="58.0" y="971.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">2</text>
+<text x="86.0" y="971.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M246.0 958h0.0q2.0 0 2.0 2.0v12.1q0 2.0 -2.0 2.0h-0.0z" fill="#00b894"/>
+<text x="256.0" y="971.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">3.4 ms</text>
+<text x="58.0" y="999.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">3</text>
+<text x="86.0" y="999.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M246.0 986h10.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-10.6z" fill="#ee7fac"/>
+<text x="268.6" y="999.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">25.2 ms</text>
+<text x="58.0" y="1027.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4</text>
+<text x="86.0" y="1027.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M246.0 1014h15.1q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-15.1z" fill="#f2a600"/>
+<text x="273.1" y="1027.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">32.9 ms</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(44.0 1050.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="58.0" y="1055.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">5</text>
+<text x="86.0" y="1055.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, --release</text>
+<path d="M246.0 1042h51.2q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-51.2z" fill="#257de0"/>
+<text x="309.2" y="1055.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">95.2 ms</text>
+<text x="58.0" y="1083.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6=</text>
+<text x="86.0" y="1083.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<path d="M246.0 1070h73.3q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-73.3z" fill="#f47230"/>
+<text x="331.3" y="1083.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">133 ms</text>
+<text x="58.0" y="1111.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6=</text>
+<text x="86.0" y="1111.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M246.0 1098h74.6q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-74.6z" fill="#00b894"/>
+<text x="332.6" y="1111.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">136 ms</text>
+<text x="58.0" y="1139.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">8</text>
+<text x="86.0" y="1139.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M246.0 1126h105.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-105.4z" fill="#f2a600"/>
+<text x="363.4" y="1139.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">189 ms</text>
+<text x="58.0" y="1167.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9</text>
+<text x="86.0" y="1167.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, README build</text>
+<path d="M246.0 1154h135.1q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-135.1z" fill="#257de0"/>
+<text x="393.1" y="1167.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">240 ms</text>
+<text x="58.0" y="1195.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">10</text>
+<text x="86.0" y="1195.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M246.0 1182h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#ee7fac"/>
+<text x="544.0" y="1195.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">500 ms</text>
+<path d="M245.5 924v280" stroke="#c2c2c2"/>
+<text x="632.0" y="884.0" font-size="17" fill="#191919" font-weight="650" text-anchor="start">5,000 files, rename all, --apply</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(639.0 904.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="652.0" y="909.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">Winner: C, hash table</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(889.0 904.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="902.0" y="909.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Best with the same algorithm: Rattle, --release</text>
+<rect x="632.0" y="925" width="576.0" height="26" rx="4" fill="#fff4d6"/>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 938.0)" fill="#f2a600" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="943.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">1</text>
+<text x="686.0" y="943.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">C, hash table</text>
+<path d="M846.0 930h17.3q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-17.3z" fill="#f47230"/>
+<text x="875.3" y="943.0" font-size="13" fill="#191919" font-weight="600" text-anchor="start">40.3 ms</text>
+<text x="658.0" y="971.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">2</text>
+<text x="686.0" y="971.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust, hash table</text>
+<path d="M846.0 958h18.7q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-18.7z" fill="#00b894"/>
+<text x="876.7" y="971.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">42.9 ms</text>
+<text x="658.0" y="999.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">3</text>
+<text x="686.0" y="999.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python, hash table</text>
+<path d="M846.0 986h33.4q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-33.4z" fill="#ee7fac"/>
+<text x="891.4" y="999.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">70.5 ms</text>
+<text x="658.0" y="1027.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">4</text>
+<text x="686.0" y="1027.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript, hash table</text>
+<path d="M846.0 1014h38.7q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-38.7z" fill="#f2a600"/>
+<text x="896.7" y="1027.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">80.5 ms</text>
+<polygon points="0,-7 2.1,-2.3 7,-2.1 3.1,1 4.5,6 0,3.1 -4.5,6 -3.1,1 -7,-2.1 -2.1,-2.3" transform="translate(644.0 1050.0)" fill="none" stroke="#9a6a00" stroke-width="1.2"/>
+<text x="658.0" y="1055.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">5</text>
+<text x="686.0" y="1055.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, --release</text>
+<path d="M846.0 1042h68.7q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-68.7z" fill="#257de0"/>
+<text x="926.7" y="1055.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">137 ms</text>
+<text x="658.0" y="1083.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6=</text>
+<text x="686.0" y="1083.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rust</text>
+<path d="M846.0 1070h90.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-90.0z" fill="#00b894"/>
+<text x="948.0" y="1083.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">178 ms</text>
+<text x="658.0" y="1111.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">6=</text>
+<text x="686.0" y="1111.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">C</text>
+<path d="M846.0 1098h90.2q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-90.2z" fill="#f47230"/>
+<text x="948.2" y="1111.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">178 ms</text>
+<text x="658.0" y="1139.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">8</text>
+<text x="686.0" y="1139.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">JavaScript</text>
+<path d="M846.0 1126h122.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-122.0z" fill="#f2a600"/>
+<text x="980.0" y="1139.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">238 ms</text>
+<text x="658.0" y="1167.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">9</text>
+<text x="686.0" y="1167.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Rattle, README build</text>
+<path d="M846.0 1154h148.5q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-148.5z" fill="#257de0"/>
+<text x="1006.5" y="1167.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">288 ms</text>
+<text x="658.0" y="1195.0" font-size="14" fill="#191919" font-weight="700" text-anchor="start">10</text>
+<text x="686.0" y="1195.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">Python</text>
+<path d="M846.0 1182h286.0q4.0 0 4.0 4.0v8.0q0 4.0 -4.0 4.0h-286.0z" fill="#ee7fac"/>
+<text x="1144.0" y="1195.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">548 ms</text>
+<path d="M845.5 924v280" stroke="#c2c2c2"/>
+<text x="32.0" y="1256.0" font-size="13" fill="#666666" font-weight="400" text-anchor="start">Ryzen 9 9950X. C calls the library's memcmp for each pair of names. With an inline comparison it took 515 ms on 40,000 files and beat Rattle.</text>
+</svg>

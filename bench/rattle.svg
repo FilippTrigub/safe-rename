@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" role="img">
+<title>Bulk renamer in Rattle: median times for each load</title>
+<rect width="900" height="440" fill="#ffffff"/>
+<text x="32.0" y="44.0" font-size="22" fill="#191919" font-weight="700" text-anchor="start">Rattle alone: instant up to 1,000 files, slow for very full folders</text>
+<text x="32.0" y="68.0" font-size="14" fill="#666666" font-weight="400" text-anchor="start">Median time per run, on a logarithmic scale: each line is 10 times the one before. Right: the gain from --release.</text>
+<circle cx="38" cy="93" r="6" fill="#257de0"/>
+<text x="51.0" y="98.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">--release</text>
+<circle cx="148" cy="93" r="6" fill="#84b9f3"/>
+<text x="161.0" y="98.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">README build</text>
+<path d="M270.0 132V416" stroke="#e7e7e7"/>
+<text x="270.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">0.1 ms</text>
+<path d="M372.0 132V416" stroke="#e7e7e7"/>
+<text x="372.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">1 ms</text>
+<path d="M474.0 132V416" stroke="#e7e7e7"/>
+<text x="474.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">10 ms</text>
+<path d="M576.0 132V416" stroke="#e7e7e7"/>
+<text x="576.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">100 ms</text>
+<path d="M678.0 132V416" stroke="#e7e7e7"/>
+<text x="678.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">1,000 ms</text>
+<path d="M780.0 132V416" stroke="#e7e7e7"/>
+<text x="780.0" y="124.0" font-size="12" fill="#666666" font-weight="400" text-anchor="middle">10,000 ms</text>
+<text x="32.0" y="163.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">10 files, swap 2</text>
+<path d="M289.2 158H296.9" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="296.9" cy="158" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="308.9" y="163.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">0.18 ms</text>
+<circle cx="289.2" cy="158" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="277.2" y="163.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">0.15 ms</text>
+<text x="804.0" y="163.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">tie</text>
+<text x="32.0" y="209.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">1,000 files, swap 2</text>
+<path d="M354.5 204H387.5" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="387.5" cy="204" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="399.5" y="209.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1.42 ms</text>
+<circle cx="354.5" cy="204" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="342.5" y="209.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">0.67 ms</text>
+<text x="804.0" y="209.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">2.1× faster</text>
+<text x="32.0" y="255.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">10,000 files, swap 2</text>
+<path d="M537.3 250H574.9" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="574.9" cy="250" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="586.9" y="255.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">97.5 ms</text>
+<circle cx="537.3" cy="250" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="525.3" y="255.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">41.7 ms</text>
+<text x="804.0" y="255.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">2.3× faster</text>
+<text x="32.0" y="301.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">40,000 files, swap 2</text>
+<path d="M660.4 296H698.7" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="698.7" cy="296" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="710.7" y="301.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">1,595 ms</text>
+<circle cx="660.4" cy="296" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="648.4" y="301.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">672 ms</text>
+<text x="804.0" y="301.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">2.4× faster</text>
+<text x="32.0" y="347.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">5,000 files, rename all</text>
+<path d="M573.8 342H614.8" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="614.8" cy="342" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="626.8" y="347.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">240 ms</text>
+<circle cx="573.8" cy="342" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="561.8" y="347.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">95.2 ms</text>
+<text x="804.0" y="347.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">2.5× faster</text>
+<text x="32.0" y="393.0" font-size="14" fill="#191919" font-weight="400" text-anchor="start">5,000 files, rename all, --apply</text>
+<path d="M590.0 388H622.8" stroke="#c2c2c2" stroke-width="2"/>
+<circle cx="622.8" cy="388" r="7" fill="#84b9f3" stroke="#ffffff" stroke-width="2"/>
+<text x="634.8" y="393.0" font-size="13" fill="#191919" font-weight="400" text-anchor="start">288 ms</text>
+<circle cx="590.0" cy="388" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="578.0" y="393.0" font-size="13" fill="#191919" font-weight="400" text-anchor="end">137 ms</text>
+<text x="804.0" y="393.0" font-size="14" fill="#191919" font-weight="600" text-anchor="start">2.1× faster</text>
+</svg>
